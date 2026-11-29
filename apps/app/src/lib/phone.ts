@@ -29,3 +29,9 @@ export function normalizeAnyMobile(input: string): string | null {
   const intl = raw.startsWith('+') ? raw.slice(1) : raw.startsWith('00') ? raw.slice(2) : null;
   return intl && /^[1-9]\d{7,14}$/.test(intl) ? `+${intl}` : null;
 }
+
+// '923001234567' -> '+92 300 1234567'
+export const prettyPhone = (d: string) => (d.startsWith('92') && d.length === 12 ? `+92 ${d.slice(2, 5)} ${d.slice(5)}` : `+${d}`);
+
+// '923001234567' -> '+92 300 •••4567' (staff screens: enough to compare with the WhatsApp sender)
+export const maskedPhone = (d: string) => (d.startsWith('92') && d.length === 12 ? `+92 ${d.slice(2, 5)} •••${d.slice(-4)}` : `+${d.slice(0, 4)} •••${d.slice(-4)}`);

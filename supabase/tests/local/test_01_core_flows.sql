@@ -600,5 +600,64 @@ begin
   assert not private.passes_dealbreakers(bp, a), 'shia excluded by Sara''s must-sect';
 end $$;
 
+-- ========================================== 17. WhatsApp mobile number check ===
+do $$
+declare r jsonb; r2 jsonb; v_req uuid;
+begin
+  assert private.phone_digits('0300-1234567') = '923001234567', 'local format';
+  assert private.phone_digits('+92 300 1234567') = '923001234567', 'intl format';
+  assert private.phone_digits('00923001234567') = '923001234567', '00 format';
+
+  perform test.login(test.id('admin'));
+  update public.profiles set verification_level = 'none' where id = test.id('hina');
+  update public.profile_private set contact_phone = '0321-5550000' where profile_id = test.id('hina');
+  update public.app_settings set value = value || '{"whatsapp": ""}' where key = 'bureau_contact';
+
+  perform test.login(test.id('u_hina'));
+  perform test.throws(format('select public.start_phone_verification(%L)', test.id('hina')), 'bureau_whatsapp_missing');
+  perform test.throws(format('select public.start_phone_verification(%L)', test.id('ali')), 'not_authorized');
+  perform test.throws($q$ insert into public.phone_verifications (profile_id, phone_digits, code)
+                          select id, '923215550000', '123456' from public.profiles limit 1 $q$, 'permission denied');
+
+  perform test.login(test.id('admin'));
+  update public.app_settings set value = value || '{"whatsapp": "0300 9998887"}' where key = 'bureau_contact';
+
+  perform test.login(test.id('u_hina'));
+  r := public.start_phone_verification(test.id('hina'));
+  assert r ->> 'status' = 'pending' and r ->> 'code' ~ '^[0-9]{6}$', 'code issued: ' || r::text;
+  assert r ->> 'whatsapp' = '923009998887' and r ->> 'phone' = '923215550000', 'numbers: ' || r::text;
+  r2 := public.start_phone_verification(test.id('hina'));
+  assert r2 ->> 'code' = r ->> 'code', 'same pending code reused';
+  assert (select count(*) from public.phone_verifications where profile_id = test.id('hina')) = 1, 'member sees own request';
+  select id into v_req from public.phone_verifications where profile_id = test.id('hina') and status = 'pending';
+  perform test.throws(format('select public.admin_decide_phone_verification(%L, true)', v_req), 'not_authorized');
+
+  perform test.login(test.id('u_ali'));
+  assert (select count(*) from public.phone_verifications where profile_id = test.id('hina')) = 0, 'others cannot see the code';
+
+  perform test.login(test.id('verifier'));
+  perform public.admin_decide_phone_verification(v_req, true);
+  assert (select verification_level from public.profiles where id = test.id('hina')) = 'phone', 'phone level granted';
+  perform test.throws(format('select public.admin_decide_phone_verification(%L, true)', v_req), 'invalid_state');
+
+  perform test.login(test.id('u_hina'));
+  assert public.start_phone_verification(test.id('hina')) ->> 'status' = 'verified', 'already verified';
+  update public.profile_private set contact_phone = '+92 321 5550000' where profile_id = test.id('hina');
+  assert (select verification_level from public.profiles where id = test.id('hina')) = 'phone', 'same number, other format keeps badge';
+  update public.profile_private set contact_phone = '03331112222' where profile_id = test.id('hina');
+  assert (select verification_level from public.profiles where id = test.id('hina')) = 'none', 'new number removes badge';
+
+  r := public.start_phone_verification(test.id('hina'));
+  assert r ->> 'status' = 'pending' and r ->> 'phone' = '923331112222', 'new code for new number';
+  select id into v_req from public.phone_verifications where profile_id = test.id('hina') and status = 'pending';
+  perform test.login(test.id('verifier'));
+  perform public.admin_decide_phone_verification(v_req, false, 'Code did not match');
+  assert (select status from public.phone_verifications where id = v_req) = 'rejected', 'rejected';
+  assert (select verification_level from public.profiles where id = test.id('hina')) = 'none', 'still unverified';
+  perform test.login(test.id('admin'));
+  assert exists (select 1 from public.audit_log where action = 'phone_verification_rejected'), 'logged';
+  perform test.logout();
+end $$;
+
 \echo '>>> all core flow tests passed'
 rollback;

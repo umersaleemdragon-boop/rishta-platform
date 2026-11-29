@@ -25,6 +25,9 @@ export const ERROR_MESSAGES: Record<string, { en: string; ur: string }> = {
   invalid_invite: { en: 'This code is not valid, already used, or expired.', ur: 'یہ کوڈ درست نہیں، استعمال ہو چکا ہے یا ختم ہو گیا ہے۔' },
   too_many_invites: { en: 'You already have 5 unused codes. Cancel one first.', ur: 'آپ کے پاس پہلے ہی 5 غیر استعمال شدہ کوڈ ہیں۔' },
   guardian_limit_reached: { en: 'A profile can have up to 4 family members with access.', ur: 'ایک پروفائل کو زیادہ سے زیادہ 4 افراد رسائی رکھ سکتے ہیں۔' },
+  no_contact_phone: { en: 'Please add your mobile number to your profile first.', ur: 'پہلے اپنے پروفائل میں موبائل نمبر شامل کریں۔' },
+  bureau_whatsapp_missing: { en: 'WhatsApp verification is not available yet. Please try again later.', ur: 'واٹس ایپ تصدیق ابھی دستیاب نہیں۔ براہِ کرم بعد میں کوشش کریں۔' },
+  too_many_requests: { en: 'Too many tries today. Please try again tomorrow.', ur: 'آج بہت زیادہ کوششیں ہو گئیں۔ براہِ کرم کل دوبارہ کوشش کریں۔' },
 };
 
 export function errorMessage(err: { message?: string } | null | undefined, lang: 'en' | 'ur' = 'en'): string {

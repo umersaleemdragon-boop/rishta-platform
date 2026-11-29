@@ -87,10 +87,13 @@ export default function Me() {
           </Row>
           <Row>
             <View style={{ flexGrow: 1 }}><Button title={t('myPhotos')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/photos`)} /></View>
-            {p.verification_level !== 'cnic' && p.verification_level !== 'bureau' && (
-              <View style={{ flexGrow: 1 }}><Button title={t('getVerified')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/verify`)} /></View>
+            {p.verification_level === 'none' && (
+              <View style={{ flexGrow: 1 }}><Button title={t('phBtn')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/phone`)} /></View>
             )}
           </Row>
+          {p.verification_level !== 'cnic' && p.verification_level !== 'bureau' && (
+            <Button title={t('getVerified')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/verify`)} />
+          )}
           {profiles.length > 1 && active?.id !== p.id && (
             <Button title={`${t('activeProfile')}: ${p.first_name}`} variant="ghost" onPress={() => setActiveId(p.id)} />
           )}

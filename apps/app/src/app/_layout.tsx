@@ -16,8 +16,11 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="sign-in" />
+        <Stack.Screen name="sign-up" />
         <Stack.Screen name="verify" />
       </Stack.Protected>
+      {/* reachable signed-in or not: the email link signs the person in first */}
+      <Stack.Screen name="reset-password" />
     </Stack>
   );
 }

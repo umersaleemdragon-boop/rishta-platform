@@ -16,6 +16,12 @@ export type LoginMethod = 'email' | 'phone';
 export const loginMethods: LoginMethod[] = String(process.env.EXPO_PUBLIC_LOGIN_METHODS ?? 'email')
   .split(',').map((m: string) => m.trim()).filter((m: string): m is LoginMethod => m === 'email' || m === 'phone');
 
+// Feature switches (set in Cloudflare Pages environment variables):
+// phone login works only once an SMS / WhatsApp sender is connected in Supabase;
+// Google login only once the Google provider is enabled in Supabase.
+export const phoneLoginReady = String(process.env.EXPO_PUBLIC_PHONE_LOGIN_READY ?? 'false') === 'true';
+export const googleLoginEnabled = String(process.env.EXPO_PUBLIC_GOOGLE_LOGIN ?? 'false') === 'true';
+
 export const isBackendConfigured = url.startsWith('https://') && key.length > 20;
 
 export const supabase = createClient(isBackendConfigured ? url : 'https://not-configured.invalid', key || 'missing', {

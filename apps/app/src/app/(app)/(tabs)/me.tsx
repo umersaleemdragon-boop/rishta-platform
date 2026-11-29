@@ -98,6 +98,7 @@ export default function Me() {
       ))}
       <Button title={`+ ${t('createProfile')}`} variant={profiles.length ? 'secondary' : 'primary'}
         onPress={() => router.push('/profile/new')} disabled={profiles.length >= 5} />
+      <Button title={t('setPassword')} variant="ghost" onPress={() => router.push('/account/password')} />
       <Button title={t('joinAsGuardian')} variant="ghost" onPress={() => router.push('/guardian')} />
       <Button title={t('signOut')} variant="ghost" onPress={() => supabase.auth.signOut()} />
     </Screen>

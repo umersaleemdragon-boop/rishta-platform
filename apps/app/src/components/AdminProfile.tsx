@@ -1,21 +1,36 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { heightText, joinDot, useLabels } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import type { Profile } from '../lib/profile';
+import { useSession } from '../lib/session';
 import { supabase } from '../lib/supabase';
 import { colors, space } from '../lib/theme';
 import { ageFromDob, KV, Panel } from './admin';
 import { Tag } from './kit';
 import { Button } from './ui';
 
-// Full staff view of a profile; private contact details stay masked until
-// "Reveal" (which is written to the audit log).
+// Full staff view of a profile. The super admin (owner) sees login details and
+// numbers straight away; other staff see them masked until "Reveal" (logged).
 export function AdminProfileCard({ p, prefs }: { p: Profile; prefs?: Record<string, unknown> | null }) {
   const { enumLabel } = useI18n();
   const { lbl } = useLabels();
   const [contact, setContact] = useState<Record<string, string | null> | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const { staffRole } = useSession();
+  const isOwner = staffRole === 'super_admin';
+
+  useEffect(() => {
+    setContact(null);
+    if (!isOwner) return;
+    Promise.all([
+      p.owner_user_id ? supabase.from('app_users').select('email,phone,full_name').eq('id', p.owner_user_id).maybeSingle() : Promise.resolve({ data: null }),
+      supabase.from('profile_private').select('last_name,contact_phone,whatsapp_number,email,address').eq('profile_id', p.id).maybeSingle(),
+    ]).then(([u, pp]) => {
+      const a = (u.data ?? {}) as { email?: string | null; phone?: string | null; full_name?: string | null };
+      setContact({ ...((pp.data ?? {}) as Record<string, string | null>), login_email: a.email ?? null, login_phone: a.phone ? `+${a.phone.replace(/^\+/, '')}` : null, account_name: a.full_name ?? null });
+    });
+  }, [isOwner, p.id, p.owner_user_id]);
 
   async function reveal() {
     const { data, error } = await supabase.rpc('admin_reveal_contact', { p_profile: p.id });
@@ -47,12 +62,21 @@ export function AdminProfileCard({ p, prefs }: { p: Profile; prefs?: Record<stri
           enumLabel('education_level', prefs.education_min as string), arr('cities').map((c) => lbl('city', c)).join(', '),
           arr('sects').join(', '), arr('castes').join(', '), prefs.notes as string)} />
       )}
+      {contact && (
+        <View style={styles.contact}>
+          <Text style={styles.k}>Login account</Text>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.v} selectable>{contact.login_email || contact.login_phone || (p.source === 'bureau_offline' ? 'Bureau client (no login)' : '—')}</Text>
+            <Text style={styles.sub}>{joinDot(contact.account_name && `Account name: ${contact.account_name}`, contact.login_email && contact.login_phone)}</Text>
+          </View>
+        </View>
+      )}
       <View style={styles.contact}>
         <Text style={styles.k}>Private contact</Text>
         {contact ? (
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.v}>{joinDot(contact.last_name, contact.contact_phone, contact.whatsapp_number && `WA ${contact.whatsapp_number}`)}</Text>
-            <Text style={styles.sub}>{joinDot(contact.login_email, contact.login_phone, contact.address)}</Text>
+            <Text style={styles.v} selectable>{joinDot(contact.last_name, contact.contact_phone, contact.whatsapp_number && `WA ${contact.whatsapp_number}`) || '—'}</Text>
+            <Text style={styles.sub} selectable>{joinDot(contact.email, contact.address)}</Text>
           </View>
         ) : (
           <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(3), flexWrap: 'wrap' }}>

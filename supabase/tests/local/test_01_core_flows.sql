@@ -659,5 +659,29 @@ begin
   perform test.logout();
 end $$;
 
+-- ======================================================= 18. team management ===
+do $$
+declare r jsonb;
+begin
+  update public.app_users set email = 'hina@example.com' where id = test.id('u_hina');
+  update public.app_users set email = 'owner@example.com' where id = test.id('admin');
+  perform test.login(test.id('verifier'));
+  perform test.throws($q$ select public.admin_set_staff('hina@example.com', 'verifier') $q$, 'not_authorized');
+  perform test.login(test.id('admin'));
+  perform test.throws($q$ select public.admin_set_staff('nobody@example.com', 'verifier') $q$, 'account_not_found');
+  perform test.throws($q$ select public.admin_set_staff('owner@example.com', 'verifier') $q$, 'cannot_change_self');
+  r := public.admin_set_staff('HINA@example.com', 'super_admin');
+  assert r ->> 'role' = 'super_admin', 'made super admin: ' || r::text;
+  perform test.login(test.id('u_hina'));
+  assert private.has_staff_role(array['super_admin']::public.staff_role[]), 'Hina is now super admin';
+  perform test.login(test.id('admin'));
+  perform public.admin_set_staff('hina@example.com', 'super_admin', false);
+  perform test.login(test.id('u_hina'));
+  assert not private.is_staff(), 'access removed';
+  perform test.login(test.id('admin'));
+  assert exists (select 1 from public.audit_log where action = 'staff_access_changed'), 'logged';
+  perform test.logout();
+end $$;
+
 \echo '>>> all core flow tests passed'
 rollback;

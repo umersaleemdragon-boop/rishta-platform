@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '../lib/i18n';
 import { colors, space } from '../lib/theme';
 
@@ -12,7 +12,12 @@ export function TopBar({ title, back }: { title?: string; back?: boolean }) {
           <Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/matches'))} hitSlop={12}>
             <Text style={styles.link}>{lang === 'ur' ? '→ ' : '← '}{t('back')}</Text>
           </Pressable>
-        ) : <Text style={styles.brand}>{t('appName')}</Text>}
+        ) : (
+          <View style={styles.brandRow}>
+            <Image source={require('../../assets/logo-mark.png')} style={styles.logo} accessibilityIgnoresInvertColors />
+            <Text style={styles.brand}>{t('appName')}</Text>
+          </View>
+        )}
       </View>
       {title ? <Text style={styles.title} numberOfLines={1}>{title}</Text> : <View style={{ flex: 1 }} />}
       <View style={[styles.side, { alignItems: 'flex-end' }]}>
@@ -28,7 +33,9 @@ export function TopBar({ title, back }: { title?: string; back?: boolean }) {
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', gap: space(2), minHeight: 44 },
   side: { minWidth: 80 },
-  brand: { fontSize: 20, fontWeight: '800', color: colors.primary, letterSpacing: 0.5 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  logo: { width: 30, height: 30 },
+  brand: { fontSize: 20, fontWeight: '800', color: '#7B1E3A', letterSpacing: 0.5 },
   title: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600', color: colors.text },
   link: { fontSize: 15, color: colors.primary, fontWeight: '600' },
   lang: { paddingHorizontal: space(3), paddingVertical: space(1.5), borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },

@@ -58,6 +58,11 @@ const DIVIDER = '<div class="divider"><svg viewBox="0 0 120 18" aria-hidden="tru
 const WAVE = '<svg class="hero-wave" viewBox="0 0 1440 48" preserveAspectRatio="none" aria-hidden="true"><path d="M0 48V22C240 2 480 2 720 20s480 22 720 0v28z" fill="#FFF9F0"/></svg>';
 
 // ------------------------------------------------------------------ layout --
+const ICON_LINKS = `<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">`;
 const NAV = [['how-it-works', 'How it works'], ['plans', 'Plans'], ['safety', 'Safety'], ['about', 'About us'], ['contact', 'Contact']];
 
 function layout({ title, description, path, nav, body, schema }) {
@@ -80,8 +85,7 @@ function layout({ title, description, path, nav, body, schema }) {
 <meta property="og:url" content="${url}">
 <meta property="og:image" content="${SITE}/og-image.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.ico">
-<link rel="apple-touch-icon" href="/og-icon.png">
+${ICON_LINKS}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Nastaliq+Urdu:wght@500&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
@@ -143,7 +147,11 @@ if (existsSync(shell) && readFileSync(shell, 'utf8').includes('_expo')) renameSy
 if (!existsSync(join(out, 'app.html'))) { console.error('app.html missing: run expo export first'); process.exit(1); }
 // keep the app out of search results
 const appHtml = readFileSync(join(out, 'app.html'), 'utf8');
-if (!appHtml.includes('noindex')) writeFileSync(join(out, 'app.html'), appHtml.replace('<head>', '<head><meta name="robots" content="noindex">'));
+if (!appHtml.includes('noindex')) {
+  writeFileSync(join(out, 'app.html'), appHtml
+    .replace('<head>', '<head><meta name="robots" content="noindex">')
+    .replace(/<link rel="icon"[^>]*>/, ICON_LINKS.replace(/\n/g, '')));
+}
 
 // 2. pages
 const pages = [];

@@ -286,10 +286,10 @@ do $$
 declare v_req uuid; v_photo uuid;
 begin
   perform test.login(test.id('u_sara'));
+  insert into storage.objects (bucket_id, name) values ('profile-photos', test.id('sara') || '/p1.jpg');
   insert into public.profile_photos (profile_id, storage_path, status) values (test.id('sara'), test.id('sara') || '/p1.jpg', 'approved')
   returning id into v_photo;
   assert (select status from public.profile_photos where id = v_photo) = 'pending', 'user cannot self-approve photo';
-  insert into storage.objects (bucket_id, name) values ('profile-photos', test.id('sara') || '/p1.jpg');
   perform test.throws($q$ insert into storage.objects (bucket_id, name) values ('profile-photos', test.id('ali') || '/hack.jpg') $q$, 'row-level security');
 
   perform test.login(test.id('u_ali'));
@@ -695,6 +695,25 @@ begin
   assert exists (select 1 from public.notifications where user_id is null and type = 'account_deletion_requested'), 'staff told';
   perform test.as_anon();
   perform test.throws($q$ select public.request_account_deletion() $q$, 'permission denied');
+  perform test.logout();
+end $$;
+
+-- =============================================== 20. photo swap protection ===
+do $$
+declare v_path text := test.id('ali') || '/approved.jpg'; n int;
+begin
+  insert into public.profile_photos (profile_id, storage_path, status) values (test.id('ali'), v_path, 'approved');
+  insert into storage.objects (bucket_id, name) values ('profile-photos', v_path);
+  perform test.login(test.id('u_ali'));
+  delete from storage.objects where bucket_id = 'profile-photos' and name = v_path;
+  get diagnostics n = row_count;
+  assert n = 0, 'owner cannot delete the file of an approved photo';
+  perform test.throws(format($q$ insert into storage.objects (bucket_id, name) values ('profile-photos', %L) $q$, v_path), 'row-level security');
+  insert into storage.objects (bucket_id, name) values ('profile-photos', test.id('ali') || '/fresh.jpg');
+  perform test.throws(format($q$ insert into public.profile_photos (profile_id, storage_path) values (%L, %L) $q$,
+                             test.id('ali'), test.id('sara') || '/x.jpg'), 'not_authorized');
+  perform test.throws(format($q$ update public.profile_photos set profile_id = %L where storage_path = %L $q$,
+                             test.id('sara'), v_path), 'field_locked');
   perform test.logout();
 end $$;
 

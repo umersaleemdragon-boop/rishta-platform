@@ -173,6 +173,16 @@ const APP = ['/sign-in', '/sign-up', '/verify', '/reset-password', '/matches', '
   '/guardian', '/admin', '/admin/*', '/member/*', '/chat/*', '/profile/*', '/account/*'];
 writeFileSync(join(out, '_redirects'), APP.map((p) => `${p} /app 200`).join('\n') + '\n');
 
+// 4b. security headers for every page (blocks clickjacking, forces HTTPS)
+writeFileSync(join(out, '_headers'), `/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=()
+`);
+
 // 5. search engines
 const today = new Date().toISOString().slice(0, 10);
 writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>

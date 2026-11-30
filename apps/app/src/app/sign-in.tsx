@@ -35,7 +35,7 @@ export default function SignIn() {
     const { error: err } = await signInWithPassword(addr, password);
     setBusy(null);
     if (err) return setError(t(authErrorKey(err)));
-    router.replace('/');
+    router.replace('/matches');
   }
 
   async function sendCode() {

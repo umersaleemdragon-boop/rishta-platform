@@ -60,7 +60,7 @@ export default function Me() {
               <Text style={styles.plan}>{tierLabel}</Text>
               {entitlements?.plan_ends_at && <P muted>→ {new Date(entitlements.plan_ends_at).toLocaleDateString()}</P>}
             </View>
-            {tier !== 'premium' && <Button title={t('upgrade')} onPress={() => router.push('/plans')} />}
+            {tier !== 'premium' && <Button title={t('upgrade')} onPress={() => router.push('/upgrade')} />}
           </Row>
         </Card>
       )}
@@ -104,6 +104,7 @@ export default function Me() {
       <Button title={t('setPassword')} variant="ghost" onPress={() => router.push('/account/password')} />
       <Button title={t('joinAsGuardian')} variant="ghost" onPress={() => router.push('/guardian')} />
       <Button title={t('signOut')} variant="ghost" onPress={() => supabase.auth.signOut()} />
+      <Button title={t('delBtn')} variant="ghost" onPress={() => router.push('/account/delete')} />
     </Screen>
   );
 }

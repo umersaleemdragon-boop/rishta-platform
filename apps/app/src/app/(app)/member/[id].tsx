@@ -50,7 +50,7 @@ export default function MemberProfile() {
     setBusy(true); setError(null);
     const { error: err } = await supabase.rpc('send_interest', { p_from: active.id, p_to: id, p_message: note.trim() || null });
     setBusy(false);
-    if (err) { if (err.message === 'upgrade_required') { router.push('/plans'); return; } setError(friendlyError(err, lang)); return; }
+    if (err) { if (err.message === 'upgrade_required') { router.push('/upgrade'); return; } setError(friendlyError(err, lang)); return; }
     setInterestOpen(false); load();
   }
 
@@ -70,7 +70,7 @@ export default function MemberProfile() {
       <Screen>
         <TopBar back />
         {error ? <Banner kind="error">{error}</Banner> : <ActivityIndicator color={colors.primary} />}
-        {upgrade && <Button title={t('seePlans')} onPress={() => router.push('/plans')} />}
+        {upgrade && <Button title={t('seePlans')} onPress={() => router.push('/upgrade')} />}
       </Screen>
     );
   }

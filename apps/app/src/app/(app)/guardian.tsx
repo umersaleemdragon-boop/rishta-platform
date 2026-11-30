@@ -28,7 +28,7 @@ export default function RedeemGuardianInvite() {
       {done ? (
         <>
           <Banner kind="success">{t('joined')}</Banner>
-          <Button title={t('done')} onPress={() => router.replace('/')} />
+          <Button title={t('done')} onPress={() => router.replace('/matches')} />
         </>
       ) : (
         <Card>

@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { GoogleButton, OrDivider } from '../components/AuthBits';
 import { TopBar } from '../components/TopBar';
 import { Banner, Button, Card, Field, H1, P, Screen } from '../components/ui';
@@ -53,6 +53,12 @@ export default function SignUp() {
             autoComplete="new-password" textContentType="newPassword" maxLength={128} onSubmitEditing={submit} testID="su-confirm" />
           {error && <Banner kind="error">{error}</Banner>}
           <Button title={t('signUpBtn')} onPress={submit} loading={busy} disabled={!isBackendConfigured} testID="sign-up" />
+          <Text style={styles.agree}>
+            {t('agreePrefix')}{' '}
+            <Text style={styles.agreeLink} onPress={() => Linking.openURL('https://zaujyn.com/terms')}>{t('termsLink')}</Text>
+            {' '}{t('agreeAnd')}{' '}
+            <Text style={styles.agreeLink} onPress={() => Linking.openURL('https://zaujyn.com/privacy')}>{t('privacyLink')}</Text>.
+          </Text>
           <P muted>{t('agreeTerms')}</P>
         </Card>
       )}
@@ -65,6 +71,8 @@ export default function SignUp() {
 }
 
 const styles = StyleSheet.create({
+  agree: { fontSize: 13.5, color: colors.muted, textAlign: 'center', lineHeight: 20 },
+  agreeLink: { color: colors.primary, fontWeight: '700', textDecorationLine: 'underline' },
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space(2), flexWrap: 'wrap' },
   footerText: { fontSize: 15, color: colors.muted },
   footerLink: { fontSize: 15, fontWeight: '700', color: colors.primary, textDecorationLine: 'underline', padding: space(2) },

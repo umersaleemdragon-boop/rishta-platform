@@ -9,7 +9,7 @@ export function TopBar({ title, back }: { title?: string; back?: boolean }) {
     <View style={styles.bar}>
       <View style={styles.side}>
         {back ? (
-          <Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} hitSlop={12}>
+          <Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/matches'))} hitSlop={12}>
             <Text style={styles.link}>{lang === 'ur' ? '→ ' : '← '}{t('back')}</Text>
           </Pressable>
         ) : <Text style={styles.brand}>{t('appName')}</Text>}

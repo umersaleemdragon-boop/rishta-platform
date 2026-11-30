@@ -102,7 +102,7 @@ export default function Payments() {
       <Panel>
         <Text style={{ fontSize: 17, fontWeight: '800', color: colors.primary }}>Record a payment received at the office</Text>
         <Row>
-          <View style={{ flex: 1, minWidth: 160 }}><Field label="Profile code" required value={code} onChangeText={setCode} placeholder="RB-10011" autoCapitalize="characters" /></View>
+          <View style={{ flex: 1, minWidth: 160 }}><Field label="Profile code" required value={code} onChangeText={setCode} placeholder="ZJ-10011" autoCapitalize="characters" /></View>
           <View style={{ flex: 1, minWidth: 140 }}><Field label="Amount (PKR)" required value={amount} onChangeText={(v) => setAmount(v.replace(/\D/g, ''))} keyboardType="number-pad" /></View>
           <View style={{ flex: 1, minWidth: 160 }}><Field label="Reference" value={ref} onChangeText={setRef} /></View>
         </Row>

@@ -71,7 +71,7 @@ export default function Matches() {
     const { error: err } = await supabase.rpc('send_interest', { p_from: active.id, p_to: c.profile_id, p_message: null });
     setSending(null);
     if (err) {
-      if (err.message === 'upgrade_required') { router.push('/plans'); return; }
+      if (err.message === 'upgrade_required') { router.push('/upgrade'); return; }
       setError(friendlyError(err, lang)); return;
     }
     setItems((prev) => prev.map((x) => (x.profile_id === c.profile_id ? { ...x, interest_status: 'pending' } : x)));
@@ -137,7 +137,7 @@ export default function Matches() {
       {limited && items.length > 0 && (
         <View style={styles.upsell}>
           <Text style={styles.upsellText}>{t('previewLocked')}</Text>
-          <Button title={t('seePlans')} onPress={() => router.push('/plans')} />
+          <Button title={t('seePlans')} onPress={() => router.push('/upgrade')} />
         </View>
       )}
       {error && <Banner kind="error">{error}</Banner>}
@@ -165,13 +165,13 @@ export default function Matches() {
             <Row>
               <View style={{ flex: 1 }}>
                 <Button title={t('viewProfile2')} variant="secondary"
-                  onPress={() => (c.is_limited_preview ? router.push('/plans') : router.push(`/member/${c.profile_id}`))} />
+                  onPress={() => (c.is_limited_preview ? router.push('/upgrade') : router.push(`/member/${c.profile_id}`))} />
               </View>
               <View style={{ flex: 1 }}>
                 {c.interest_status
                   ? <View style={styles.sentBox}><Text style={styles.sentText}>{t(`status_i_${c.interest_status}` as never)}</Text></View>
                   : <Button title={t('sendInterest')} loading={sending === c.profile_id}
-                      onPress={() => (c.is_limited_preview ? router.push('/plans') : sendInterest(c))} />}
+                      onPress={() => (c.is_limited_preview ? router.push('/upgrade') : sendInterest(c))} />}
               </View>
             </Row>
           </View>

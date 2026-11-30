@@ -345,14 +345,14 @@ export function ProfileWizard({ profileId, initialStep = 0 }: { profileId?: stri
           {step === 'review' ? (
             p.status === 'draft'
               ? <Button title={t('submit')} onPress={submit} loading={busy} disabled={submitted} testID="submit-profile" />
-              : <Button title={t('save')} onPress={async () => { setBusy(true); if (await saveStep()) router.replace('/'); setBusy(false); }} loading={busy} />
+              : <Button title={t('save')} onPress={async () => { setBusy(true); if (await saveStep()) router.replace('/matches'); setBusy(false); }} loading={busy} />
           ) : (
             <Button title={t('saveContinue')} onPress={next} loading={busy} testID="save-continue" />
           )}
         </View>
       </Row>
       {step === 'review' && p.status === 'draft' && <P muted>{t('submitHelp')}</P>}
-      {submitted && <Button title={t('done')} variant="ghost" onPress={() => router.replace('/')} />}
+      {submitted && <Button title={t('done')} variant="ghost" onPress={() => router.replace('/matches')} />}
     </Screen>
   );
 }

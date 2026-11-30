@@ -92,7 +92,7 @@ begin
   assert v.verification_level = 'none', 'users cannot self-verify';
   assert not v.is_featured, 'users cannot self-feature';
   assert v.listing_consent, 'self-registered = consent';
-  assert v.public_code like 'RB-%', 'public code generated';
+  assert v.public_code like 'ZJ-%', 'public code generated';
   assert exists (select 1 from public.profile_private where profile_id = v_id), 'private row auto-created';
   assert exists (select 1 from public.partner_preferences where profile_id = v_id), 'prefs row auto-created';
 
@@ -680,6 +680,21 @@ begin
   assert not private.is_staff(), 'access removed';
   perform test.login(test.id('admin'));
   assert exists (select 1 from public.audit_log where action = 'staff_access_changed'), 'logged';
+  perform test.logout();
+end $$;
+
+-- ===================================================== 19. account deletion ===
+do $$
+declare n int;
+begin
+  perform test.login(test.id('u_kamran'));
+  n := public.request_account_deletion('Found a match elsewhere');
+  assert n >= 1, 'profiles removed: ' || n;
+  assert (select status from public.profiles where id = test.id('kamran')) = 'deleted', 'kamran deleted';
+  perform test.login(test.id('admin'));
+  assert exists (select 1 from public.notifications where user_id is null and type = 'account_deletion_requested'), 'staff told';
+  perform test.as_anon();
+  perform test.throws($q$ select public.request_account_deletion() $q$, 'permission denied');
   perform test.logout();
 end $$;
 

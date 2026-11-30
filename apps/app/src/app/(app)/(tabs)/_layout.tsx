@@ -4,7 +4,7 @@ import { useI18n, type TKey } from '../../../lib/i18n';
 import { colors } from '../../../lib/theme';
 
 const TABS: { name: string; label: TKey; icon: IconName; iconActive: IconName }[] = [
-  { name: 'index', label: 'tabMatches', icon: 'sparkles-outline', iconActive: 'sparkles' },
+  { name: 'matches', label: 'tabMatches', icon: 'sparkles-outline', iconActive: 'sparkles' },
   { name: 'interests', label: 'tabInterests', icon: 'heart-outline', iconActive: 'heart' },
   { name: 'chats', label: 'tabChats', icon: 'chatbubbles-outline', iconActive: 'chatbubbles' },
   { name: 'family', label: 'tabFamily', icon: 'people-outline', iconActive: 'people' },

@@ -27,6 +27,8 @@ export const ERROR_MESSAGES: Record<string, { en: string; ur: string }> = {
   guardian_limit_reached: { en: 'A profile can have up to 4 family members with access.', ur: 'ایک پروفائل کو زیادہ سے زیادہ 4 افراد رسائی رکھ سکتے ہیں۔' },
   no_contact_phone: { en: 'Please add your mobile number to your profile first.', ur: 'پہلے اپنے پروفائل میں موبائل نمبر شامل کریں۔' },
   bureau_whatsapp_missing: { en: 'WhatsApp verification is not available yet. Please try again later.', ur: 'واٹس ایپ تصدیق ابھی دستیاب نہیں۔ براہِ کرم بعد میں کوشش کریں۔' },
+  cnic_required: { en: 'Please verify your CNIC first (Me → Verify with CNIC). Premium numbers are shown only to CNIC-verified members.', ur: 'براہِ کرم پہلے شناختی کارڈ کی تصدیق کریں (می ← شناختی کارڈ سے تصدیق)۔ پریمیم نمبر صرف تصدیق شدہ ممبرز کو دکھائے جاتے ہیں۔' },
+  number_not_shared: { en: 'This member does not share their number directly. Send an interest instead.', ur: 'یہ ممبر اپنا نمبر براہِ راست نہیں دکھاتے۔ اس کی بجائے دلچسپی بھیجیں۔' },
   too_many_requests: { en: 'Too many tries today. Please try again tomorrow.', ur: 'آج بہت زیادہ کوششیں ہو گئیں۔ براہِ کرم کل دوبارہ کوشش کریں۔' },
 };
 

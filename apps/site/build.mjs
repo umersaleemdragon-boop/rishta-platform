@@ -17,7 +17,7 @@ if (!out || !existsSync(out)) { console.error('usage: node build.mjs <expo dist 
 const SITE = 'https://zaujyn.com';
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://ujvuldyxyqfcgluiiqxq.supabase.co';
 const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_KEY || 'sb_publishable_SZES06y3y9F3XHqLn7HPZA_YLvQk94J';
-const UPDATED = '30 November 2026';
+const UPDATED = '3 December 2026';
 
 // ------------------------------------------------------------------ icons --
 const I = (d, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;

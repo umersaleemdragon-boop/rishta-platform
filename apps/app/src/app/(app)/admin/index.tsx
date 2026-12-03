@@ -28,7 +28,7 @@ export default function Dashboard() {
   const facts = [
     { label: 'Active profiles', value: `${n('profiles_active')}  (${byGender.male ?? 0} M · ${byGender.female ?? 0} F)` },
     { label: 'Bureau (offline) clients', value: `${n('offline_clients')}  · ${n('offline_without_consent')} without consent` },
-    { label: 'Paid members', value: `Basic ${subs.basic ?? 0} · Premium ${subs.premium ?? 0}` },
+    { label: 'Paid members', value: `Standard ${subs.standard ?? 0} · Premium ${subs.premium ?? 0}` },
     { label: 'Revenue this month', value: `PKR ${n('revenue_this_month_pkr').toLocaleString('en-PK')}` },
     { label: 'New profiles (7 days)', value: String(n('new_profiles_7d')) },
     { label: 'Upcoming meetings', value: String(n('meetings_upcoming')) },

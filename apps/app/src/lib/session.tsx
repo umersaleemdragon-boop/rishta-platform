@@ -7,11 +7,14 @@ import { supabase } from './supabase';
 export type MyProfile = {
   id: string; public_code: string; first_name: string; status: string; gender: 'male' | 'female';
   completeness: number; managed_by: string; review_note: string | null; verification_level: string;
+  show_number_to_premium: boolean;
 };
 export type Guarded = { profile_id: string; public_code: string; first_name: string; relation: string; status: string };
 export type Entitlements = {
-  tier: 'free' | 'basic' | 'premium'; plan_ends_at: string | null; daily_interest_limit: number; interests_sent_24h: number;
+  tier: 'free' | 'basic' | 'standard' | 'premium'; plan_ends_at: string | null; daily_interest_limit: number; interests_sent_24h: number;
   can_browse_full_profiles: boolean; can_send_interest: boolean; can_unlock_contacts: boolean;
+  member_code: string; can_see_display_photos: boolean; can_view_numbers_directly: boolean; cnic_verified: boolean;
+  has_bureau_service: boolean; bureau_service_ends_at: string | null;
 };
 
 type Session = {
@@ -45,7 +48,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const [me, mine, g, staff, saved] = await Promise.all([
       supabase.from('app_users').select('full_name').eq('id', uid).maybeSingle(),
       supabase.from('profiles')
-        .select('id,public_code,first_name,status,gender,completeness,managed_by,review_note,verification_level')
+        .select('id,public_code,first_name,status,gender,completeness,managed_by,review_note,verification_level,show_number_to_premium')
         .eq('owner_user_id', uid).neq('status', 'deleted').order('created_at'),
       supabase.rpc('list_my_guarded_profiles'),
       supabase.from('staff_members').select('role,is_active').eq('user_id', uid).maybeSingle(),

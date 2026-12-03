@@ -169,7 +169,7 @@ do $$ begin
   assert (select about from public.profiles where id = test.id('sara')) is null, 'guardian cannot edit';
   perform test.as_anon();
   perform test.throws($q$ select * from public.profiles $q$, 'permission denied');
-  assert (select count(*) from public.plans) = 3, 'anon can read plans';
+  assert (select count(*) from public.plans) = 5, 'anon can read plans';
   perform test.throws($q$ select public.search_profiles(test.id('ali')) $q$, 'permission denied');
   perform test.logout();
 end $$;
@@ -200,20 +200,21 @@ begin
   perform test.login(test.id('u_ali'));
   select * into r from public.search_profiles(test.id('ali')) where profile_id = test.id('sara');
   assert r.profile_id is not null, 'free user sees Sara in previews';
-  assert r.is_limited_preview and r.first_name is null and r.profession is null, 'free tier = limited preview';
+  assert not r.is_limited_preview and r.first_name = 'Sara', 'free tier sees full profile text';
   assert r.match_score between 1 and 100, 'score computed';
   assert not exists (select 1 from public.search_profiles(test.id('ali')) where profile_id = test.id('kamran')), 'no same gender / non-active';
-  perform test.throws($q$ select public.get_profile_detail(test.id('ali'), test.id('sara')) $q$, 'upgrade_required');
+  assert (public.get_profile_detail(test.id('ali'), test.id('sara')) ->> 'first_name') = 'Sara', 'free sees detail';
+  perform test.throws($q$ select public.get_photo_paths(test.id('sara'), test.id('ali')) $q$, 'upgrade_required');
   perform test.throws($q$ select public.send_interest(test.id('ali'), test.id('sara')) $q$, 'upgrade_required');
   perform test.throws($q$ select public.search_profiles(test.id('sara')) $q$, 'not_authorized');
 
   -- Hina's sect preference is not a "must", Sara's is: Kamran (shia) would be excluded for Sara
   perform test.login(test.id('acct'));
-  perform public.admin_record_payment(test.id('ali'), 'basic', 'cash', 4000, null, 'paid at office');
+  perform public.admin_record_payment(test.id('ali'), 'standard', 'cash', 10000, null, 'paid at office');
   perform test.login(test.id('u_ali'));
   select * into r from public.search_profiles(test.id('ali')) where profile_id = test.id('sara');
-  assert not r.is_limited_preview and r.first_name = 'Sara', 'basic sees full card';
-  assert (public.my_entitlements(test.id('ali')) ->> 'tier') = 'basic', 'entitlement = basic';
+  assert not r.is_limited_preview and r.first_name = 'Sara', 'standard sees full card';
+  assert (public.my_entitlements(test.id('ali')) ->> 'tier') = 'standard', 'entitlement = standard';
   assert (public.get_profile_detail(test.id('ali'), test.id('sara')) ->> 'first_name') = 'Sara', 'basic sees detail';
   assert (public.get_profile_detail(test.id('ali'), test.id('sara')) ? 'last_name') = false, 'no last name in detail';
   perform test.logout();
@@ -295,7 +296,7 @@ begin
   perform test.login(test.id('u_ali'));
   assert (select count(*) from public.profile_photos where profile_id = test.id('sara')) = 0, 'photo rows hidden';
   assert (select count(*) from storage.objects where bucket_id = 'profile-photos') = 0, 'photo files hidden';
-  perform test.throws($q$ select * from public.get_photo_paths(test.id('sara'), test.id('ali')) $q$, 'photo_access_required');
+  assert (select count(*) from public.get_photo_paths(test.id('sara'), test.id('ali'))) = 0, 'no access -> no real photos';
   v_req := public.request_photo_access(test.id('conv'), test.id('ali'));
   perform test.throws($q$ select public.request_photo_access(test.id('conv'), test.id('ali')) $q$, 'already_requested');
   perform test.throws(format('select public.respond_photo_request(%L, true)', v_req), 'not_authorized');
@@ -312,7 +313,14 @@ begin
   perform test.login(test.id('u_sara'));
   perform public.revoke_photo_access(test.id('sara'), test.id('ali'));
   perform test.login(test.id('u_ali'));
-  perform test.throws($q$ select * from public.get_photo_paths(test.id('sara'), test.id('ali')) $q$, 'photo_access_required');
+  assert (select count(*) from public.get_photo_paths(test.id('sara'), test.id('ali'))) = 0, 'revoked -> real photo hidden';
+  -- a display picture is visible to paid members without asking, nothing else
+  perform test.login(test.id('u_sara'));
+  update public.profile_photos set is_display = true where id = v_photo;
+  perform test.login(test.id('u_ali'));
+  assert (select count(*) from public.get_photo_paths(test.id('sara'), test.id('ali'))) = 1, 'paid sees display picture';
+  perform test.login(test.id('u_sara'));
+  update public.profile_photos set is_display = false where id = v_photo;
   -- Sara re-shares voluntarily
   perform test.login(test.id('u_sara'));
   perform public.share_photos(test.id('conv'), test.id('sara'));
@@ -325,13 +333,14 @@ end $$;
 do $$
 declare v_pay uuid; v_pay2 uuid;
 begin
+  perform test.login(test.id('u_sara'));
+  perform test.throws($q$ select public.request_contact(test.id('conv'), test.id('sara')) $q$, 'upgrade_required');
   perform test.login(test.id('u_ali'));
-  perform test.throws($q$ select public.request_contact(test.id('conv'), test.id('ali')) $q$, 'upgrade_required');
   perform test.throws($q$ insert into public.payments (profile_id, plan_id, amount_pkr, method, transaction_ref)
                          values (test.id('ali'), 'premium', 1, 'jazzcash', 'X') $q$, 'permission denied');
   perform test.throws($q$ select public.submit_payment(test.id('ali'), 'premium', 'jazzcash', 'TID-1', test.id('sara') || '/r.jpg') $q$, 'invalid_input');
   v_pay := public.submit_payment(test.id('ali'), 'premium', 'jazzcash', '0123 4567 89', test.id('ali') || '/receipt1.jpg', 'sha-abc');
-  assert (select amount_pkr from public.payments where id = v_pay) = 8500, 'amount comes from plan, not user';
+  assert (select amount_pkr from public.payments where id = v_pay) = 100000, 'amount comes from plan, not user';
   perform test.throws($q$ select public.submit_payment(test.id('ali'), 'premium', 'jazzcash', '0123456789', test.id('ali') || '/receipt2.jpg') $q$, 'duplicate_transaction');
   perform test.throws($q$ select public.submit_payment(test.id('ali'), 'premium', 'easypaisa', 'OTHER-1', test.id('ali') || '/receipt3.jpg', 'sha-abc') $q$, 'duplicate_transaction');
 
@@ -342,7 +351,7 @@ begin
   assert (select count(*) from public.payments where status = 'pending') = 1, 'accountant sees pending payment';
   perform public.approve_payment(v_pay);
   perform test.throws(format('select public.approve_payment(%L)', v_pay), 'invalid_state');
-  assert (public.admin_dashboard_stats() ->> 'revenue_this_month_pkr')::int = 12500, 'revenue = 4000 cash + 8500';
+  assert (public.admin_dashboard_stats() ->> 'revenue_this_month_pkr')::int = 110000, 'revenue = 10000 cash + 100000';
 
   perform test.login(test.id('u_ali'));
   assert (public.my_entitlements(test.id('ali')) ->> 'tier') = 'premium', 'now premium';
@@ -350,11 +359,11 @@ begin
 
   -- rejected receipts can be resubmitted with the same TID
   perform test.login(test.id('u_hina'));
-  v_pay2 := public.submit_payment(test.id('hina'), 'basic', 'easypaisa', 'EP-999', test.id('hina') || '/r.jpg');
+  v_pay2 := public.submit_payment(test.id('hina'), 'standard', 'easypaisa', 'EP-999', test.id('hina') || '/r.jpg');
   perform test.login(test.id('acct'));
   perform public.reject_payment(v_pay2, 'Amount not received');
   perform test.login(test.id('u_hina'));
-  perform public.submit_payment(test.id('hina'), 'basic', 'easypaisa', 'EP-999', test.id('hina') || '/r2.jpg');
+  perform public.submit_payment(test.id('hina'), 'standard', 'easypaisa', 'EP-999', test.id('hina') || '/r2.jpg');
   perform test.logout();
 end $$;
 
@@ -408,7 +417,7 @@ begin
   perform test.login(test.id('verifier'));
   perform public.admin_review_profile(test.id('kamran'), true);
   perform test.login(test.id('acct'));
-  perform public.admin_grant_subscription(test.id('kamran'), 'basic', 30, 'launch offer');
+  perform public.admin_grant_subscription(test.id('kamran'), 'standard', 30, 'launch offer');
 
   perform test.login(test.id('u_kamran'));
   -- Sara's sect is a MUST (sunni) and Kamran is shia -> excluded both ways
@@ -714,6 +723,54 @@ begin
                              test.id('ali'), test.id('sara') || '/x.jpg'), 'not_authorized');
   perform test.throws(format($q$ update public.profile_photos set profile_id = %L where storage_path = %L $q$,
                              test.id('sara'), v_path), 'field_locked');
+  perform test.logout();
+end $$;
+
+-- ===================================== 21. plans v2: premium numbers + add-on ===
+do $$
+declare v jsonb; n int;
+begin
+  perform test.logout();
+  update public.profiles set status = 'active' where id in (test.id('ali'), test.id('hina'));
+  delete from public.blocks where test.id('ali') in (blocker_profile_id, blocked_profile_id);
+  -- Hina (female, Standard) allows Premium members to see her number
+  update public.profile_private set contact_phone = '03001112233' where profile_id = test.id('hina');
+  perform test.login(test.id('acct'));
+  perform public.admin_record_payment(test.id('hina'), 'standard', 'cash', 10000, null, 'office');
+  perform test.login(test.id('u_hina'));
+  assert (public.my_entitlements(test.id('hina')) ->> 'tier') = 'standard', 'hina standard';
+  assert (public.my_entitlements(test.id('hina')) ->> 'can_unlock_contacts')::boolean, 'standard can exchange numbers';
+  perform test.throws($q$ select public.premium_view_number(test.id('hina'), test.id('ali')) $q$, 'upgrade_required');
+
+  -- Ali is Premium but not CNIC-verified yet
+  perform test.login(test.id('u_ali'));
+  perform test.throws($q$ select public.premium_view_number(test.id('ali'), test.id('hina')) $q$, 'cnic_required');
+  perform test.logout();
+  update public.profiles set verification_level = 'cnic' where id = test.id('ali');
+  perform test.login(test.id('u_ali'));
+  perform test.throws($q$ select public.premium_view_number(test.id('ali'), test.id('hina')) $q$, 'number_not_shared');
+  perform test.login(test.id('u_hina'));
+  update public.profiles set show_number_to_premium = true where id = test.id('hina');
+  perform test.login(test.id('u_ali'));
+  assert (public.get_profile_detail(test.id('ali'), test.id('hina')) ->> 'number_for_premium')::boolean, 'detail shows opt-in';
+  v := public.premium_view_number(test.id('ali'), test.id('hina'));
+  assert v ->> 'phone' = '03001112233', 'premium sees opted-in number';
+  perform public.premium_view_number(test.id('ali'), test.id('hina'));
+  assert (select count(*) from public.number_views where viewer_profile_id = test.id('ali')) = 2, 'every view logged';
+  perform test.login(test.id('u_hina'));
+  select count(*) into n from public.notifications where profile_id = test.id('hina') and type = 'number_viewed';
+  assert n = 1, 'member told once, not per view';
+  assert (select count(*) from public.number_views where owner_profile_id = test.id('hina')) = 2, 'member can see who viewed';
+
+  -- Bureau verification add-on: needs a paid plan, does not change the tier
+  perform test.login(test.id('u_sara'));
+  perform test.throws($q$ select public.submit_payment(test.id('sara'), 'bureau_service', 'jazzcash', 'BV-1', test.id('sara') || '/bv.jpg') $q$, 'upgrade_required');
+  perform test.throws($q$ select public.submit_payment(test.id('sara'), 'basic', 'jazzcash', 'B-1', test.id('sara') || '/b.jpg') $q$, 'invalid_input');
+  perform test.login(test.id('acct'));
+  perform public.admin_record_payment(test.id('hina'), 'bureau_service', 'cash', 30000, null, 'office');
+  perform test.login(test.id('u_hina'));
+  assert (public.my_entitlements(test.id('hina')) ->> 'tier') = 'standard', 'add-on does not change tier';
+  assert (public.my_entitlements(test.id('hina')) ->> 'has_bureau_service')::boolean, 'add-on active';
   perform test.logout();
 end $$;
 

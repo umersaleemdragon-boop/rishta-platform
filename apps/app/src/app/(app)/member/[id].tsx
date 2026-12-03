@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { Avatar, Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
+import { DisplayPhoto } from '../../../components/DisplayPhoto';
+import { Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
 import { Banner, Button, Card, ChipSelect, Field, H2, P, Row, Screen } from '../../../components/ui';
 import { heightText, joinDot, useLabels } from '../../../lib/format';
@@ -19,6 +20,7 @@ type Detail = {
   income_band: string | null; religiosity: string | null; is_hafiz: boolean; smokes: boolean | null; about: string | null;
   family: Record<string, string | number | null>; looking_for: { age_min: number | null; age_max: number | null; education_min: string | null; cities: string[]; sects: string[]; notes: string | null };
   verification_level: string; is_premium: boolean; has_photos: boolean; match_score: number;
+  has_display_photo: boolean; number_for_premium: boolean;
   relationship: { interest_id: string | null; interest_status: string | null; interest_sent_by_me: boolean | null; conversation_id: string | null; bureau_suggested: boolean };
 };
 
@@ -26,7 +28,10 @@ export default function MemberProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, lang, enumLabel } = useI18n();
   const { lbl } = useLabels();
-  const { active } = useSession();
+  const { active, entitlements } = useSession();
+  const [num, setNum] = useState<{ first_name: string; last_name: string | null; phone: string | null; whatsapp: string | null } | null>(null);
+  const [numErr, setNumErr] = useState<string | null>(null);
+  const [numBusy, setNumBusy] = useState(false);
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [upgrade, setUpgrade] = useState(false);
@@ -52,6 +57,15 @@ export default function MemberProfile() {
     setBusy(false);
     if (err) { if (err.message === 'upgrade_required') { router.push('/upgrade'); return; } setError(friendlyError(err, lang)); return; }
     setInterestOpen(false); load();
+  }
+
+  async function viewNumber() {
+    if (!active) return;
+    setNumBusy(true); setNumErr(null);
+    const { data, error: err } = await supabase.rpc('premium_view_number', { p_viewer: active.id, p_owner: id });
+    setNumBusy(false);
+    if (err) { if (err.message === 'upgrade_required') { router.push('/upgrade'); return; } setNumErr(friendlyError(err, lang)); return; }
+    setNum(data as never);
   }
 
   async function report() {
@@ -98,7 +112,8 @@ export default function MemberProfile() {
       {done && <Banner kind="success">{done}</Banner>}
 
       <Card style={{ alignItems: 'center' }}>
-        <Avatar name={d.first_name} size={88} locked />
+        <DisplayPhoto owner={d.profile_id} viewer={active?.id} name={d.first_name} size={96}
+          show={!!entitlements?.can_see_display_photos && d.has_display_photo} />
         <Text style={styles.name}>{d.first_name}, {d.age}</Text>
         <P muted style={{ textAlign: 'center' }}>{joinDot(d.public_code, lbl('city', d.city), lbl('sect', d.sect), lbl('caste', d.caste), heightText(d.height_cm))}</P>
         <Row style={{ justifyContent: 'center' }}>
@@ -148,6 +163,34 @@ export default function MemberProfile() {
         </View>
       </View>
 
+      {d.number_for_premium && (
+        <View style={styles.numBox}>
+          <Row style={{ alignItems: 'center', gap: space(2) }}>
+            <Icon name="call-outline" size={18} color={colors.primary} />
+            <Text style={styles.numTitle}>{t('numShared')}</Text>
+          </Row>
+          {num ? (
+            <>
+              <Text style={styles.numName}>{[num.first_name, num.last_name].filter(Boolean).join(' ')}</Text>
+              {num.phone && <Text selectable style={styles.numVal}>{num.phone}</Text>}
+              {num.whatsapp && num.whatsapp !== num.phone && <Text selectable style={styles.numSub}>WhatsApp: {num.whatsapp}</Text>}
+              <Text style={styles.numSub}>{t('numRespect')}</Text>
+            </>
+          ) : entitlements?.can_view_numbers_directly ? (
+            <>
+              {numErr && <Banner kind="error">{numErr}</Banner>}
+              <Button title={t('numView')} onPress={viewNumber} loading={numBusy} />
+              <Text style={styles.numSub}>{t('numViewNote')}</Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.numSub}>{t('numPremiumOnly')}</Text>
+              <Button title={t('seePlans')} variant="secondary" onPress={() => router.push('/upgrade')} />
+            </>
+          )}
+        </View>
+      )}
+
       {rel.conversation_id ? (
         <Button title={t('tabChats')} onPress={() => router.push(`/chat/${rel.conversation_id}`)} />
       ) : rel.interest_status === 'pending' && !rel.interest_sent_by_me ? (
@@ -183,6 +226,11 @@ const styles = StyleSheet.create({
   k: { width: 130, fontSize: 13.5, color: colors.muted },
   v: { flex: 1, fontSize: 14, color: colors.text },
   verify: { flexDirection: 'row', gap: space(3), backgroundColor: '#FBF3DC', borderWidth: 1, borderColor: '#EBD9A6', borderRadius: radius.lg, padding: space(4) },
+  numBox: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space(4), gap: space(2) },
+  numTitle: { fontSize: 15, fontWeight: '700', color: colors.text, flex: 1 },
+  numName: { fontSize: 15, fontWeight: '700', color: colors.text },
+  numVal: { fontSize: 22, fontWeight: '800', color: colors.primary, letterSpacing: 0.5 },
+  numSub: { fontSize: 13, lineHeight: 19, color: colors.muted },
   verifyTitle: { fontSize: 14, fontWeight: '700', color: '#5E470B' },
   verifyText: { fontSize: 13, lineHeight: 19, color: '#5E470B', marginTop: 2 },
 });

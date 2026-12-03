@@ -10,7 +10,7 @@ import { supabase } from '../../../../lib/supabase';
 import { colors, radius, space } from '../../../../lib/theme';
 import { fetchPhotoUrls, pickImage, uploadImage, type PhotoUrl } from '../../../../lib/upload';
 
-type Row = { id: string; storage_path: string; status: string; is_primary: boolean; sort_order: number };
+type Row = { id: string; storage_path: string; status: string; is_primary: boolean; sort_order: number; is_display: boolean };
 
 export default function MyPhotos() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,7 +22,7 @@ export default function MyPhotos() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('profile_photos').select('id,storage_path,status,is_primary,sort_order')
+    const { data } = await supabase.from('profile_photos').select('id,storage_path,status,is_primary,sort_order,is_display')
       .eq('profile_id', id).order('is_primary', { ascending: false }).order('sort_order');
     setRows((data ?? []) as Row[]);
     try {
@@ -64,11 +64,23 @@ export default function MyPhotos() {
     load();
   }
 
+  async function toggleDisplay(r: Row) {
+    setError(null);
+    const { error: e1 } = await supabase.from('profile_photos').update({ is_display: false }).eq('profile_id', id).eq('is_display', true);
+    if (e1) { setError(friendlyError(e1, lang)); return; }
+    if (!r.is_display) {
+      const { error: e2 } = await supabase.from('profile_photos').update({ is_display: true }).eq('id', r.id);
+      if (e2) { setError(friendlyError(e2, lang)); return; }
+    }
+    load();
+  }
+
   return (
     <Screen>
       <TopBar back />
       <H1>{t('myPhotos')}</H1>
       <P muted>{t('photosHelp')}</P>
+      <Banner>{t('displayPicHelp')}</Banner>
       {error && <Banner kind="error">{error}</Banner>}
       {loading && <ActivityIndicator color={colors.primary} />}
       {!loading && rows.length === 0 && <EmptyState icon="images-outline" text={t('maxPhotos')} />}
@@ -81,9 +93,11 @@ export default function MyPhotos() {
               <Row style={{ alignItems: 'center' }}>
                 <Tag label={t(`photo_${r.status}` as TKey)} tone={r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'red' : 'gold'} />
                 {r.is_primary && <Tag label="★" tone="navy" />}
+                {r.is_display && <Tag label={t('displayPic')} tone="gold" icon="eye-outline" />}
               </Row>
               <Row>
                 {!r.is_primary && r.status !== 'rejected' && <Button title={t('makeMain')} variant="ghost" onPress={() => makeMain(r)} />}
+                {r.status !== 'rejected' && <Button title={r.is_display ? t('displayPicOff') : t('displayPicOn')} variant="ghost" onPress={() => toggleDisplay(r)} />}
                 <Button title={t('removePhoto')} variant="ghost" onPress={() => remove(r)} />
               </Row>
             </View>

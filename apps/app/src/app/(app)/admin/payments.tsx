@@ -14,6 +14,8 @@ type Pay = {
 };
 const METHODS = [{ value: 'cash', label: 'Cash at office' }, { value: 'bank_transfer', label: 'Bank transfer' }, { value: 'jazzcash', label: 'JazzCash' }, { value: 'easypaisa', label: 'Easypaisa' }];
 
+const PRICE: Record<string, number> = { standard: 10000, premium: 100000, bureau_service: 30000 };
+
 export default function Payments() {
   const [tab, setTab] = useState<'pending' | 'done'>('pending');
   const [rows, setRows] = useState<Pay[]>([]);
@@ -22,7 +24,7 @@ export default function Payments() {
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   // record payment received outside the app
-  const [code, setCode] = useState(''); const [plan, setPlan] = useState<string | null>('basic');
+  const [code, setCode] = useState(''); const [plan, setPlan] = useState<string | null>('standard');
   const [method, setMethod] = useState<string | null>('cash'); const [amount, setAmount] = useState(''); const [ref, setRef] = useState('');
 
   const load = useCallback(async () => {
@@ -106,7 +108,7 @@ export default function Payments() {
           <View style={{ flex: 1, minWidth: 140 }}><Field label="Amount (PKR)" required value={amount} onChangeText={(v) => setAmount(v.replace(/\D/g, ''))} keyboardType="number-pad" /></View>
           <View style={{ flex: 1, minWidth: 160 }}><Field label="Reference" value={ref} onChangeText={setRef} /></View>
         </Row>
-        <ChipSelect label="Plan" value={plan} onChange={setPlan} required options={[{ value: 'basic', label: 'Basic' }, { value: 'premium', label: 'Premium' }]} />
+        <ChipSelect label="Plan" value={plan} onChange={(v) => { setPlan(v); setAmount(v ? String(PRICE[v] ?? '') : ''); }} required options={[{ value: 'standard', label: 'Standard' }, { value: 'premium', label: 'Premium' }, { value: 'bureau_service', label: 'Bureau verification' }]} />
         <ChipSelect label="Method" value={method} onChange={setMethod} required options={METHODS} />
         <Button title="Record & activate plan" onPress={record} disabled={!code || !amount} />
       </Panel>

@@ -24,7 +24,7 @@ export default function AdminMember() {
   const [subs, setSubs] = useState<Sub[]>([]);
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [newNote, setNewNote] = useState('');
-  const [plan, setPlan] = useState<string | null>('basic');
+  const [plan, setPlan] = useState<string | null>('standard');
   const [days, setDays] = useState('30');
   const [grantNote, setGrantNote] = useState('');
   const [suggestNote, setSuggestNote] = useState('');
@@ -93,7 +93,7 @@ export default function AdminMember() {
         ))}
         {isAccountant && (
           <>
-            <ChipSelect label="Give a free plan" value={plan} onChange={setPlan} options={[{ value: 'basic', label: 'Basic' }, { value: 'premium', label: 'Premium' }]} />
+            <ChipSelect label="Give a free plan" value={plan} onChange={setPlan} options={[{ value: 'standard', label: 'Standard' }, { value: 'premium', label: 'Premium' }, { value: 'bureau_service', label: 'Bureau verification' }]} />
             <Row>
               <View style={{ width: 120 }}><Field label="Days" value={days} onChangeText={(v) => setDays(v.replace(/\D/g, ''))} keyboardType="number-pad" /></View>
               <View style={{ flex: 1, minWidth: 200 }}><Field label="Reason" required value={grantNote} onChangeText={setGrantNote} placeholder="e.g. Launch offer" /></View>

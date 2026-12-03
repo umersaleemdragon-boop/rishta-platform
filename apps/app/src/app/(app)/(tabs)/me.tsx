@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar, Icon, Tag } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
-import { Banner, Button, Card, Field, H1, H2, P, Row, Screen } from '../../../components/ui';
+import { Banner, Button, Card, Field, H1, H2, P, Row, Screen, YesNo } from '../../../components/ui';
 import { useAuth } from '../../../lib/auth';
 import { useI18n, type TKey } from '../../../lib/i18n';
 import { friendlyError } from '../../../lib/profile';
@@ -28,7 +28,13 @@ export default function Me() {
   }
 
   const tier = entitlements?.tier ?? 'free';
-  const tierLabel = tier === 'free' ? t('planFree') : tier === 'basic' ? 'Basic' : 'Premium';
+  const tierLabel = tier === 'free' ? t('planFree') : tier === 'basic' ? 'Basic' : tier === 'standard' ? 'Standard' : 'Premium';
+
+  async function setShowNumber(v: boolean) {
+    if (!active) return;
+    const { error: err } = await supabase.from('profiles').update({ show_number_to_premium: v }).eq('id', active.id);
+    if (err) setError(friendlyError(err, lang)); else refresh();
+  }
 
   return (
     <Screen>
@@ -59,9 +65,22 @@ export default function Me() {
               <Text style={styles.label}>{t('myPlan')} · {active.first_name}</Text>
               <Text style={styles.plan}>{tierLabel}</Text>
               {entitlements?.plan_ends_at && <P muted>→ {new Date(entitlements.plan_ends_at).toLocaleDateString()}</P>}
+              {entitlements?.has_bureau_service && <Tag label={t('bureauServiceActive')} tone="gold" icon="ribbon-outline" />}
             </View>
             {tier !== 'premium' && <Button title={t('upgrade')} onPress={() => router.push('/upgrade')} />}
           </Row>
+          <View style={styles.codeBox}>
+            <Text style={styles.label}>{t('memberCode')}</Text>
+            <Text selectable style={styles.codeBig}>{active.public_code}</Text>
+            <Text style={styles.codeHelp}>{t('memberCodeHelp')}</Text>
+          </View>
+        </Card>
+      )}
+
+      {active && (
+        <Card>
+          <YesNo label={t('showNumberPremium')} value={active.show_number_to_premium} onChange={setShowNumber} />
+          <P muted>{t('showNumberPremiumHelp')}</P>
         </Card>
       )}
 
@@ -110,6 +129,9 @@ export default function Me() {
 }
 
 const styles = StyleSheet.create({
+  codeBox: { backgroundColor: '#FBF3DC', borderRadius: radius.md, padding: space(3), gap: 2, marginTop: space(2) },
+  codeBig: { fontSize: 24, fontWeight: '800', color: colors.primary, letterSpacing: 1 },
+  codeHelp: { fontSize: 12.5, color: '#5E470B' },
   staff: { flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: colors.primary, borderRadius: radius.lg, padding: space(4) },
   staffText: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '700' },
   label: { fontSize: 13, color: colors.muted, fontWeight: '600' },

@@ -1,7 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Avatar, EmptyState, Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
+import { DisplayPhoto } from '../../../components/DisplayPhoto';
+import { EmptyState, Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
 import { Banner, Button, Field, H1, MultiChipSelect, P, Row, Screen, YesNo } from '../../../components/ui';
 import { heightText, joinDot, useLabels } from '../../../lib/format';
@@ -15,7 +16,7 @@ import { colors, radius, space } from '../../../lib/theme';
 type Card = {
   profile_id: string; public_code: string; first_name: string | null; age: number; height_cm: number | null; city: string | null;
   education_level: string | null; degree_title: string | null; profession: string | null; sect: string | null; caste: string | null;
-  verification_level: string; match_score: number; is_premium: boolean; interest_status: string | null; is_limited_preview: boolean;
+  verification_level: string; match_score: number; is_premium: boolean; interest_status: string | null; is_limited_preview: boolean; has_display_photo: boolean;
 };
 type Filters = { age_min?: number | null; age_max?: number | null; cities: string[]; sects: string[]; verified_only: boolean };
 type Suggestion = { id: string; note: string | null; suggested_profile_id: string; name?: string };
@@ -83,7 +84,8 @@ export default function Matches() {
     setFilterOpen(false);
   }
   const filterCount = filters.cities.length + filters.sects.length + (filters.verified_only ? 1 : 0) + (filters.age_min || filters.age_max ? 1 : 0);
-  const limited = items[0]?.is_limited_preview ?? entitlements?.tier === 'free';
+  const limited = entitlements?.tier === 'free';
+  const seesPhotos = !!entitlements?.can_see_display_photos;
 
   if (sessionLoading) return <Screen><ActivityIndicator color={colors.primary} /></Screen>;
 
@@ -150,7 +152,8 @@ export default function Matches() {
         return (
           <View key={c.profile_id} style={styles.card}>
             <Row style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
-              <Avatar name={c.first_name ?? c.public_code.slice(-1)} size={60} locked />
+              <DisplayPhoto owner={c.profile_id} viewer={active.id} name={c.first_name ?? c.public_code.slice(-1)} size={60}
+                show={seesPhotos && c.has_display_photo} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Row style={{ justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'nowrap' }}>
                   <Text style={styles.name} numberOfLines={1}>{title}</Text>

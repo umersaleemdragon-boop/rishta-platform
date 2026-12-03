@@ -12,13 +12,14 @@ import { useSession } from '../../lib/session';
 import { supabase } from '../../lib/supabase';
 import { colors, radius, space } from '../../lib/theme';
 
-type Plan = { id: 'free' | 'basic' | 'premium'; name_en: string; name_ur: string | null; price_pkr: number; duration_days: number; daily_interest_limit: number; features: string[] };
+type Plan = { id: 'free' | 'basic' | 'standard' | 'premium' | 'bureau_service'; name_en: string; name_ur: string | null; price_pkr: number; duration_days: number; daily_interest_limit: number; features: string[]; is_addon: boolean };
 type Account = { id: string; method: 'jazzcash' | 'easypaisa' | 'bank_transfer'; account_title: string; account_number: string; bank_name: string | null; iban: string | null; instructions: string | null };
 type Payment = { id: string; plan_id: string; amount_pkr: number; method: string; status: string; created_at: string; rejection_reason: string | null };
 type Receipt = { uri: string; type: string; ext: string };
 
 const METHOD_LABEL: Record<string, string> = { jazzcash: 'JazzCash', easypaisa: 'Easypaisa', bank_transfer: 'Bank transfer' };
 const pkr = (n: number) => `PKR ${n.toLocaleString('en-PK')}`;
+const PLAN_NAME: Record<string, string> = { basic: 'Basic', standard: 'Standard', premium: 'Premium', bureau_service: 'Bureau verification' };
 
 export default function Plans() {
   const { t, lang } = useI18n();
@@ -79,6 +80,7 @@ export default function Plans() {
   }
 
   const current = entitlements?.tier ?? 'free';
+  const per = (days: number) => (days >= 360 ? (lang === 'ur' ? 'سال' : 'year') : `${Math.round(days / 30)} ${lang === 'ur' ? 'ماہ' : 'months'}`);
   const paidPlans = plans.filter((p) => p.id !== 'free');
   const methodAccounts = accounts.filter((a) => a.method === method);
   const methods = Array.from(new Set(accounts.map((a) => a.method)));
@@ -92,7 +94,7 @@ export default function Plans() {
       </View>
       {done && <Banner kind="success">{t('paymentSubmitted')}</Banner>}
 
-      {plans.map((p) => {
+      {plans.filter((p) => !p.is_addon).map((p) => {
         const isCurrent = p.id === current;
         const selected = plan?.id === p.id;
         const name = lang === 'ur' ? p.name_ur ?? p.name_en : p.name_en;
@@ -104,13 +106,36 @@ export default function Plans() {
             <Row style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
               <Text style={styles.planName}>{name}</Text>
               {p.price_pkr > 0
-                ? <Text><Text style={styles.price}>{pkr(p.price_pkr)}</Text><Text style={styles.per}> / {Math.round(p.duration_days / 30)} {lang === 'ur' ? 'ماہ' : 'months'}</Text></Text>
+                ? <Text><Text style={styles.price}>{pkr(p.price_pkr)}</Text><Text style={styles.per}> / {per(p.duration_days)}</Text></Text>
                 : isCurrent ? <Tag label={t('currentPlan')} tone="grey" /> : null}
             </Row>
             {(p.features ?? []).map((f) => (
               <View key={f} style={styles.feat}><Icon name="checkmark" size={16} color={colors.success} /><Text style={styles.featText}>{f}</Text></View>
             ))}
             {isCurrent && p.id !== 'free' && <Tag label={t('currentPlan')} tone="green" />}
+          </Pressable>
+        );
+      })}
+
+      {plans.filter((p) => p.is_addon).map((p) => {
+        const selected = plan?.id === p.id;
+        const locked = current === 'free';
+        const name = lang === 'ur' ? p.name_ur ?? p.name_en : p.name_en;
+        return (
+          <Pressable key={p.id} accessibilityRole="radio" accessibilityState={{ selected, disabled: locked }} disabled={locked}
+            onPress={() => { setPlan(p); setDone(false); }}
+            style={[styles.plan, styles.addon, selected && styles.selected, locked && { opacity: 0.6 }]}>
+            <Text style={styles.addonKicker}>{t('addonKicker')}</Text>
+            <Row style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <Text style={styles.planName}>{name}</Text>
+              <Text style={styles.price}>{pkr(p.price_pkr)}</Text>
+            </Row>
+            <Text style={styles.featText}>{t('addonHelp')}</Text>
+            {(p.features ?? []).map((f) => (
+              <View key={f} style={styles.feat}><Icon name="checkmark" size={16} color={colors.success} /><Text style={styles.featText}>{f}</Text></View>
+            ))}
+            {locked && <Tag label={t('addonLocked')} tone="grey" />}
+            {entitlements?.has_bureau_service && <Tag label={t('bureauServiceActive')} tone="green" />}
           </Pressable>
         );
       })}
@@ -151,7 +176,7 @@ export default function Plans() {
           {payments.map((p) => (
             <View key={p.id} style={styles.payRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.payTitle}>{p.plan_id === 'premium' ? 'Premium' : 'Basic'} · {pkr(p.amount_pkr)}</Text>
+                <Text style={styles.payTitle}>{PLAN_NAME[p.plan_id] ?? p.plan_id} · {pkr(p.amount_pkr)}</Text>
                 <Text style={styles.accSub}>{METHOD_LABEL[p.method] ?? p.method} · {new Date(p.created_at).toLocaleDateString()}</Text>
                 {p.rejection_reason && <Text style={[styles.accSub, { color: colors.danger }]}>{p.rejection_reason}</Text>}
               </View>
@@ -166,6 +191,8 @@ export default function Plans() {
 
 const styles = StyleSheet.create({
   plan: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space(4), gap: space(2) },
+  addon: { borderStyle: 'dashed', borderWidth: 2, borderColor: colors.accent, backgroundColor: '#FFFBF2' },
+  addonKicker: { fontSize: 11.5, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', color: '#7A5C0E' },
   premium: { borderWidth: 2, borderColor: colors.accent, marginTop: space(2) },
   selected: { borderWidth: 2.5, borderColor: colors.primary },
   ribbon: { position: 'absolute', top: -11, left: 16, backgroundColor: colors.accent, color: '#fff', fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },

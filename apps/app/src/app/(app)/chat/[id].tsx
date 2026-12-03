@@ -19,7 +19,8 @@ type Meeting = { id: string; proposed_by_profile_id: string; meeting_type: strin
 export default function Chat() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, lang } = useI18n();
-  const { profiles, guarded, entitlements } = useSession();
+  const { profiles, guarded, entitlements, bureau } = useSession();
+  const [bureauSide, setBureauSide] = useState<{ id: string; public_code: string } | null>(null);
   const [conv, setConv] = useState<Conv | null>(null);
   const [other, setOther] = useState<{ id: string; name: string } | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -45,9 +46,17 @@ export default function Chat() {
     const ids = [conv.profile_a, conv.profile_b];
     const own = profiles.find((p) => ids.includes(p.id));
     if (own) return { id: own.id, code: own.public_code, readOnly: false };
+    // bureau login answering for one of its clients
+    if (bureauSide) return { id: bureauSide.id, code: bureauSide.public_code, readOnly: false };
     const g = guarded.find((x) => ids.includes(x.profile_id));
     return g ? { id: g.profile_id, code: g.public_code, readOnly: true } : null;
-  }, [conv, profiles, guarded]);
+  }, [conv, profiles, guarded, bureauSide]);
+
+  useEffect(() => {
+    if (!bureau || !conv) return;
+    supabase.from('profiles').select('id,public_code').in('id', [conv.profile_a, conv.profile_b]).eq('bureau_id', bureau.id).limit(1)
+      .then(({ data }) => setBureauSide((data?.[0] as { id: string; public_code: string } | undefined) ?? null));
+  }, [bureau, conv]);
 
   const loadSide = useCallback(async () => {
     const [p, c, m] = await Promise.all([

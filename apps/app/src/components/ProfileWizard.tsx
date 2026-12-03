@@ -1,14 +1,16 @@
-import { router } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../lib/auth';
-import { ENUM_LABELS, useI18n, type TKey } from '../lib/i18n';
+import { ENUM_LABELS, useI18n, useTr, type TKey } from '../lib/i18n';
 import { useLookups } from '../lib/lookups';
 import { normalizeAnyMobile } from '../lib/phone';
 import {
   buildDob, cmToFtIn, EDITABLE_PROFILE_FIELDS, friendlyError, ftInToCm, loadProfileBundle, normalizeLookup, pick, toInt,
   type Preferences, type PrivateDetails, type Profile,
 } from '../lib/profile';
+import { JOIN_KEY, useSession } from '../lib/session';
 import { supabase } from '../lib/supabase';
 import { colors, radius, space } from '../lib/theme';
 import { TopBar } from './TopBar';
@@ -19,9 +21,19 @@ type Step = (typeof STEPS)[number];
 
 const s = (v: number | null | undefined) => (v == null ? '' : String(v));
 
-export function ProfileWizard({ profileId, initialStep = 0 }: { profileId?: string; initialStep?: number }) {
+// Who fills the form: a member for themselves/family, a bureau login for an office client,
+// or a client through a bureau's one-time link (the profile then belongs to that bureau).
+const RELATION_TO_MANAGED: Record<string, string> = { self: 'self', father: 'parent', mother: 'parent', brother: 'sibling', sister: 'sibling', relative: 'relative' };
+
+export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode }: {
+  profileId?: string; initialStep?: number; invite?: string; bureauMode?: boolean;
+}) {
   const { t, lang, enumLabel } = useI18n();
+  const tr = useTr();
   const { session } = useAuth();
+  const { bureau, profiles, refresh } = useSession();
+  const [inviteInfo, setInviteInfo] = useState<{ valid: boolean; bureau_name?: string; bureau_city?: string } | null>(null);
+  const [consent, setConsent] = useState<boolean | null>(null);
   const { options: lookupOptions } = useLookups();
 
   const [id, setId] = useState<string | undefined>(profileId);
@@ -60,7 +72,19 @@ export function ProfileWizard({ profileId, initialStep = 0 }: { profileId?: stri
   const set = <K extends keyof Profile>(k: K) => (v: Profile[K] | null) => setP((prev) => ({ ...prev, [k]: v }));
   const setPref = <K extends keyof Preferences>(k: K) => (v: Preferences[K] | null) => setPrefs((prev) => ({ ...prev, [k]: v }));
   const enumOptions = (group: string) => Object.entries(ENUM_LABELS[group]).map(([value, l]) => ({ value, label: l[lang] }));
-  const managedByOptions = useMemo(() => enumOptions('managed_by').filter((o) => o.value !== 'bureau'), [lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const relationOptions = useMemo(() => enumOptions('manager_relation'), [lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isBureauProfile = p.source === 'bureau_offline' || !!invite || !!bureauMode;
+  const hasIndividual = profiles.some((x) => x.source === 'self_registered' && x.status !== 'deleted');
+  const home = (bureau ? (id ? `/bureau-profile/${id}` : '/bureau') : isBureauProfile ? '/me' : '/matches') as Href;
+
+  useEffect(() => {
+    if (!invite || profileId) return;
+    supabase.rpc('bureau_invite_info', { p_code: invite }).then(({ data }) => {
+      const info = (data ?? { valid: false }) as { valid: boolean; bureau_name?: string; bureau_city?: string };
+      setInviteInfo(info);
+      if (!info.valid) AsyncStorage.removeItem(JOIN_KEY).catch(() => {});
+    });
+  }, [invite, profileId]);
   const numField = (key: string, label: TKey, extra?: { help?: string; max?: number }) => (
     <Field label={t(label)} value={num[key] ?? ''} keyboardType="number-pad" help={extra?.help}
       onChangeText={(v) => setNum((n) => ({ ...n, [key]: v.replace(/\D/g, '').slice(0, extra?.max ?? 3) }))} />
@@ -79,13 +103,29 @@ export function ProfileWizard({ profileId, initialStep = 0 }: { profileId?: stri
         case 'basics': {
           const date = buildDob(dob.d, dob.m, dob.y);
           const cm = ftInToCm(height.ft, height.inch);
-          if (!p.managed_by || !p.first_name?.trim() || !p.gender || !p.marital_status || !cm) return fail('fillRequired');
+          if ((!isBureauProfile && !p.manager_relation && !p.managed_by) || !p.first_name?.trim() || !p.gender || !p.marital_status || !cm) return fail('fillRequired');
           if (!date) return fail('invalidDate');
           const fields: Partial<Profile> = {
-            managed_by: p.managed_by, first_name: p.first_name.trim(), date_of_birth: date, marital_status: p.marital_status,
+            ...(isBureauProfile ? {} : { managed_by: p.managed_by, manager_relation: p.manager_relation ?? null }),
+            first_name: p.first_name.trim(), date_of_birth: date, marital_status: p.marital_status,
             children_count: p.marital_status === 'never_married' ? 0 : toInt(num.children_count ?? '') ?? 0, height_cm: cm,
           };
-          if (!id) {
+          if (!id && (invite || bureauMode)) {
+            if (bureauMode && !consent) return fail('fillRequired');
+            const args = { p_first_name: fields.first_name, p_gender: p.gender, p_date_of_birth: date,
+              p_marital_status: fields.marital_status, p_children_count: fields.children_count, p_height_cm: cm };
+            const { data, error: err } = invite
+              ? await supabase.rpc('bureau_invite_create_profile', { p_code: invite, ...args })
+              : await supabase.rpc('bureau_create_profile', { ...args, p_client_consent: true });
+            if (err) {
+              if (err.message === 'invite_invalid') AsyncStorage.removeItem(JOIN_KEY).catch(() => {});
+              throw err;
+            }
+            if (invite) await AsyncStorage.removeItem(JOIN_KEY).catch(() => {});
+            setId(data as string);
+            await refresh();
+            router.replace(`/profile/${data}/edit?step=1`);
+          } else if (!id) {
             const { data, error: err } = await supabase.from('profiles')
               .insert({ ...fields, gender: p.gender, owner_user_id: session!.user.id }).select('id').single();
             if (err) throw err;
@@ -202,13 +242,28 @@ export function ProfileWizard({ profileId, initialStep = 0 }: { profileId?: stri
           ))}
         </View>
       )}
+      {invite && !id && inviteInfo && !inviteInfo.valid && (
+        <Banner kind="error">{tr('This link is not valid any more. Ask your bureau for a new link.', 'یہ لنک اب درست نہیں۔ اپنے بیورو سے نیا لنک لیں۔')}</Banner>
+      )}
+      {invite && !id && inviteInfo?.valid && hasIndividual && (
+        <Banner kind="error">{tr('This login already has its own Zaujyn profile. To join through a bureau, sign out and create a new account with another email.',
+          'اس لاگ اِن پر پہلے سے آپ کا اپنا پروفائل ہے۔ بیورو کے ذریعے شامل ہونے کے لیے سائن آؤٹ کر کے کسی اور ای میل سے نیا اکاؤنٹ بنائیں۔')}</Banner>
+      )}
+      {invite && !id && inviteInfo?.valid && !hasIndividual && (
+        <Banner>{tr(`Your profile will be created with ${inviteInfo.bureau_name}${inviteInfo.bureau_city ? `, ${inviteInfo.bureau_city}` : ''}. The bureau manages it, sees your number and talks to families for you.`,
+          `آپ کا پروفائل ${inviteInfo.bureau_name} کے ساتھ بنے گا۔ بیورو اسے سنبھالے گا، آپ کا نمبر دیکھ سکے گا اور آپ کی طرف سے خاندانوں سے بات کرے گا۔`)}</Banner>
+      )}
       {p.status === 'draft' && p.review_note ? <Banner kind="error">{t('reviewNote', { note: p.review_note })}</Banner> : null}
       {error && <Banner kind="error">{error}</Banner>}
 
       <Card>
         {step === 'basics' && (
           <>
-            <ChipSelect label={t('whoFor')} options={managedByOptions} value={p.managed_by} onChange={set('managed_by')} required />
+            {!isBureauProfile && (
+              <ChipSelect label={tr('Who is creating this profile?', 'یہ پروفائل کون بنا رہا ہے؟')} options={relationOptions}
+                value={p.manager_relation ?? (p.managed_by === 'self' ? 'self' : null)} required
+                onChange={(v) => setP((x) => ({ ...x, manager_relation: v, managed_by: v ? RELATION_TO_MANAGED[v] : x.managed_by }))} />
+            )}
             <Field label={t('firstName')} required value={p.first_name ?? ''} onChangeText={set('first_name')}
               help={t('firstNameHelp')} maxLength={60} autoCapitalize="words" testID="first-name" />
             {id ? (
@@ -234,6 +289,10 @@ export function ProfileWizard({ profileId, initialStep = 0 }: { profileId?: stri
               <View style={styles.dateYear}><Field label={t('inches')} required value={height.inch} keyboardType="number-pad" maxLength={2}
                 onChangeText={(v) => setHeight({ ...height, inch: v.replace(/\D/g, '') })} testID="height-in" /></View>
             </Row>
+            {bureauMode && !id && (
+              <YesNo label={tr('The client (or their family) agreed to list this profile on Zaujyn.', 'کلائنٹ (یا ان کے گھر والوں) نے زوجین پر پروفائل لگانے کی اجازت دی ہے۔')}
+                value={consent} onChange={setConsent} />
+            )}
           </>
         )}
 
@@ -345,14 +404,15 @@ export function ProfileWizard({ profileId, initialStep = 0 }: { profileId?: stri
           {step === 'review' ? (
             p.status === 'draft'
               ? <Button title={t('submit')} onPress={submit} loading={busy} disabled={submitted} testID="submit-profile" />
-              : <Button title={t('save')} onPress={async () => { setBusy(true); if (await saveStep()) router.replace('/matches'); setBusy(false); }} loading={busy} />
+              : <Button title={t('save')} onPress={async () => { setBusy(true); if (await saveStep()) router.replace(home); setBusy(false); }} loading={busy} />
           ) : (
-            <Button title={t('saveContinue')} onPress={next} loading={busy} testID="save-continue" />
+            <Button title={t('saveContinue')} onPress={next} loading={busy} testID="save-continue"
+              disabled={!!invite && !id && (!inviteInfo?.valid || hasIndividual)} />
           )}
         </View>
       </Row>
       {step === 'review' && p.status === 'draft' && <P muted>{t('submitHelp')}</P>}
-      {submitted && <Button title={t('done')} variant="ghost" onPress={() => router.replace('/matches')} />}
+      {submitted && <Button title={t('done')} variant="ghost" onPress={() => router.replace(home)} />}
     </Screen>
   );
 }

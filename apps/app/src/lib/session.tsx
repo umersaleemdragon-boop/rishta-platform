@@ -7,7 +7,11 @@ import { supabase } from './supabase';
 export type MyProfile = {
   id: string; public_code: string; first_name: string; status: string; gender: 'male' | 'female';
   completeness: number; managed_by: string; review_note: string | null; verification_level: string;
-  show_number_to_premium: boolean;
+  show_number_to_premium: boolean; source: 'self_registered' | 'bureau_offline'; bureau_id: string | null; manager_relation: string | null;
+};
+export type Bureau = {
+  id: string; code: string; name: string; city: string | null; phone: string | null; whatsapp: string | null; address: string | null;
+  is_platform: boolean; share_numbers_with_bureaus: boolean; role: 'owner' | 'staff'; profiles_total: number; profiles_active: number;
 };
 export type Guarded = { profile_id: string; public_code: string; first_name: string; relation: string; status: string };
 export type Entitlements = {
@@ -26,6 +30,7 @@ type Session = {
   setActiveId: (id: string) => void;
   entitlements: Entitlements | null;
   staffRole: string | null;
+  bureau: Bureau | null;
   refresh: () => Promise<void>;
 };
 
@@ -42,23 +47,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveIdState] = useState<string | null>(null);
   const [entitlements, setEntitlements] = useState<Entitlements | null>(null);
   const [staffRole, setStaffRole] = useState<string | null>(null);
+  const [bureau, setBureau] = useState<Bureau | null>(null);
 
   const refresh = useCallback(async () => {
     if (!uid) return;
-    const [me, mine, g, staff, saved] = await Promise.all([
+    const [me, mine, g, staff, saved, bu] = await Promise.all([
       supabase.from('app_users').select('full_name').eq('id', uid).maybeSingle(),
       supabase.from('profiles')
-        .select('id,public_code,first_name,status,gender,completeness,managed_by,review_note,verification_level,show_number_to_premium')
+        .select('id,public_code,first_name,status,gender,completeness,managed_by,review_note,verification_level,show_number_to_premium,source,bureau_id,manager_relation')
         .eq('owner_user_id', uid).neq('status', 'deleted').order('created_at'),
       supabase.rpc('list_my_guarded_profiles'),
       supabase.from('staff_members').select('role,is_active').eq('user_id', uid).maybeSingle(),
       AsyncStorage.getItem(KEY).catch(() => null),
+      supabase.rpc('bureau_me'),
     ]);
     const list = (mine.data ?? []) as MyProfile[];
     setFullName(me.data?.full_name ?? null);
     setProfiles(list);
     setGuarded((g.data ?? []) as Guarded[]);
     setStaffRole(staff.data?.is_active ? staff.data.role : null);
+    setBureau((bu.data as Bureau | null) ?? null);
     setActiveIdState((cur) => {
       const want = cur ?? saved;
       return list.some((p) => p.id === want) ? want : list[0]?.id ?? null;
@@ -80,9 +88,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<Session>(() => ({
-    loading, fullName, profiles, guarded, entitlements, staffRole, refresh, setActiveId,
+    loading, fullName, profiles, guarded, entitlements, staffRole, bureau, refresh, setActiveId,
     active: profiles.find((p) => p.id === activeId) ?? null,
-  }), [loading, fullName, profiles, guarded, entitlements, staffRole, refresh, setActiveId, activeId]);
+  }), [loading, fullName, profiles, guarded, entitlements, staffRole, bureau, refresh, setActiveId, activeId]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -94,4 +102,7 @@ export function useSession() {
 }
 
 // Can this profile browse at all? (submitted for review or live)
-export const canBrowse = (p: MyProfile | null) => !!p && ['active', 'pending_review', 'paused'].includes(p.status);
+export const canBrowse = (p: MyProfile | null) => !!p && p.source !== 'bureau_offline' && ['active', 'pending_review', 'paused'].includes(p.status);
+// A profile created through a bureau's link: the bureau manages it, the client only edits details.
+export const isBureauClient = (p: MyProfile | null) => !!p && p.source === 'bureau_offline';
+export const JOIN_KEY = 'zaujyn.joinCode';

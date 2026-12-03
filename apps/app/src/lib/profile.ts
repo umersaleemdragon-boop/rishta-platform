@@ -14,6 +14,7 @@ export type Profile = {
   father_occupation: string | null; mother_occupation: string | null; brothers_count: number; sisters_count: number;
   married_siblings: number; family_type: string | null; house_ownership: string | null; house_size: string | null;
   socioeconomic_class: string | null; family_about: string | null; contact_policy: string;
+  manager_relation?: string | null; bureau_id?: string | null;
   // staff-visible bookkeeping
   source?: string; listing_consent?: boolean; legacy_ref?: string | null; approved_at?: string | null; updated_at?: string; created_at?: string;
 };
@@ -35,6 +36,7 @@ export const EDITABLE_PROFILE_FIELDS = [
   'city', 'country', 'willing_to_relocate', 'smokes', 'about',
   'father_occupation', 'mother_occupation', 'brothers_count', 'sisters_count', 'married_siblings',
   'family_type', 'house_ownership', 'house_size', 'socioeconomic_class', 'family_about', 'contact_policy',
+  'manager_relation',
 ] as const;
 
 export function pick<T extends object>(obj: Partial<T>, keys: readonly string[]) {

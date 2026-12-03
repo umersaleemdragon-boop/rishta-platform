@@ -173,6 +173,7 @@ const en = {
   displayPic: 'Display picture', displayPicOn: 'Use as display picture', displayPicOff: 'Stop showing',
   addonKicker: 'Add-on for Standard and Premium', addonHelp: 'When you have found a rishta, our bureau verifies the other family and handles the process for you.',
   addonLocked: 'Buy Standard or Premium first',
+  tabBureau: 'Bureau',
   tabEmail: 'Email', tabMobile: 'Mobile number', password: 'Password', passwordPh: 'At least 8 characters',
   signInBtn: 'Sign in', forgotPassword: 'Forgot password?', useCodeInstead: 'Email me a code instead', usePasswordInstead: 'Sign in with password instead',
   noAccount: 'New to Zaujyn?', createAccount: 'Create account', haveAccount: 'Already have an account?', or: 'or',
@@ -365,6 +366,7 @@ const ur: Dict = {
   displayPic: 'ڈسپلے تصویر', displayPicOn: 'ڈسپلے تصویر بنائیں', displayPicOff: 'دکھانا بند کریں',
   addonKicker: 'اسٹینڈرڈ اور پریمیم کے لیے اضافی سروس', addonHelp: 'رشتہ ملنے پر ہمارا بیورو دوسری فیملی کی تصدیق کرتا ہے اور سارا عمل آپ کے لیے سنبھالتا ہے۔',
   addonLocked: 'پہلے اسٹینڈرڈ یا پریمیم لیں',
+  tabBureau: 'بیورو',
   tabEmail: 'ای میل', tabMobile: 'موبائل نمبر', password: 'پاس ورڈ', passwordPh: 'کم از کم 8 حروف',
   signInBtn: 'سائن اِن', forgotPassword: 'پاس ورڈ بھول گئے؟', useCodeInstead: 'اس کے بجائے ای میل پر کوڈ بھیجیں', usePasswordInstead: 'پاس ورڈ سے سائن اِن کریں',
   noAccount: 'زوجین پر نئے ہیں؟', createAccount: 'اکاؤنٹ بنائیں', haveAccount: 'پہلے سے اکاؤنٹ ہے؟', or: 'یا',
@@ -397,6 +399,10 @@ export const ENUM_LABELS: Record<string, Record<string, { en: string; ur: string
     self: { en: 'Myself', ur: 'اپنے لیے' }, parent: { en: 'My son / daughter', ur: 'بیٹے / بیٹی کے لیے' },
     sibling: { en: 'My brother / sister', ur: 'بھائی / بہن کے لیے' }, relative: { en: 'A relative', ur: 'کسی رشتہ دار کے لیے' },
     bureau: { en: 'Bureau', ur: 'بیورو' },
+  },
+  manager_relation: {
+    self: { en: 'Self', ur: 'خود' }, father: { en: 'Father', ur: 'والد' }, mother: { en: 'Mother', ur: 'والدہ' },
+    brother: { en: 'Brother', ur: 'بھائی' }, sister: { en: 'Sister', ur: 'بہن' }, relative: { en: 'Relative', ur: 'رشتہ دار' },
   },
   gender: { male: { en: 'Male', ur: 'مرد' }, female: { en: 'Female', ur: 'خاتون' } },
   marital_status: {
@@ -499,3 +505,9 @@ export function useI18n() {
 }
 
 export type TKey = keyof Dict;
+
+// Inline two-language text for screens with many one-off strings (bureau section).
+export function useTr() {
+  const { lang } = useI18n();
+  return (en: string, ur: string) => (lang === 'ur' ? ur : en);
+}

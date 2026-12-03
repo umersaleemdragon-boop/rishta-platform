@@ -16,7 +16,7 @@ import { colors, radius, space } from '../../../lib/theme';
 type Card = {
   profile_id: string; public_code: string; first_name: string | null; age: number; height_cm: number | null; city: string | null;
   education_level: string | null; degree_title: string | null; profession: string | null; sect: string | null; caste: string | null;
-  verification_level: string; match_score: number; is_premium: boolean; interest_status: string | null; is_limited_preview: boolean; has_display_photo: boolean;
+  verification_level: string; match_score: number; is_premium: boolean; interest_status: string | null; is_limited_preview: boolean; has_display_photo: boolean; manager_relation: string | null;
 };
 type Filters = { age_min?: number | null; age_max?: number | null; cities: string[]; sects: string[]; verified_only: boolean };
 type Suggestion = { id: string; note: string | null; suggested_profile_id: string; name?: string };
@@ -163,7 +163,7 @@ export default function Matches() {
                 <Text style={styles.sub}>{joinDot(lbl('city', c.city), lbl('sect', c.sect), lbl('caste', c.caste), heightText(c.height_cm))}</Text>
               </View>
             </Row>
-            <VerificationTags level={c.verification_level} />
+            <VerificationTags level={c.verification_level} relation={c.manager_relation} />
             {c.is_premium && <Tag label="Premium" tone="gold" icon="diamond-outline" />}
             <Row>
               <View style={{ flex: 1 }}>

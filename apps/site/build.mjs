@@ -178,7 +178,8 @@ for (const f of readdirSync(join(here, 'static'))) {
 
 // 4. app routes -> app shell (all other paths are files or the 404 page)
 const APP = ['/sign-in', '/sign-up', '/verify', '/reset-password', '/matches', '/interests', '/chats', '/family', '/me', '/upgrade',
-  '/guardian', '/admin', '/admin/*', '/member/*', '/chat/*', '/profile/*', '/account/*'];
+  '/guardian', '/admin', '/admin/*', '/member/*', '/chat/*', '/profile/*', '/account/*',
+  '/bureau-rishtas', '/bureau', '/bureau/*', '/bureau-add', '/bureau-profile/*', '/join/*'];
 writeFileSync(join(out, '_redirects'), APP.map((p) => `${p} /app 200`).join('\n') + '\n');
 
 // 4b. security headers for every page (blocks clickjacking, forces HTTPS)
@@ -206,6 +207,9 @@ Disallow: /member/
 Disallow: /chat/
 Disallow: /profile/
 Disallow: /account/
+Disallow: /bureau/
+Disallow: /bureau-profile/
+Disallow: /join/
 
 Sitemap: ${SITE}/sitemap.xml
 `);

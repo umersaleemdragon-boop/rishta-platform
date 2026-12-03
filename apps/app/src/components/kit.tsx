@@ -42,8 +42,8 @@ export function Tag({ label, tone = 'navy', icon }: { label: string; tone?: Tone
 }
 
 // Verification badges, saying how the person was checked.
-export function VerificationTags({ level, managedBy, bureauClient }: { level: string; managedBy?: string; bureauClient?: boolean }) {
-  const { t, enumLabel } = useI18n();
+export function VerificationTags({ level, managedBy, bureauClient, relation }: { level: string; managedBy?: string; bureauClient?: boolean; relation?: string | null }) {
+  const { t, lang, enumLabel } = useI18n();
   const order = ['none', 'phone', 'cnic', 'bureau'];
   const n = order.indexOf(level);
   return (
@@ -52,7 +52,8 @@ export function VerificationTags({ level, managedBy, bureauClient }: { level: st
       {n >= 3 && <Tag label={t('verified_bureau')} tone="gold" icon="shield-checkmark-outline" />}
       {n === 1 && <Tag label={t('verified_phone')} icon="call-outline" />}
       {bureauClient && <Tag label="Zaujyn" tone="gold" icon="ribbon-outline" />}
-      {managedBy && managedBy !== 'self' && managedBy !== 'bureau' && <Tag label={enumLabel('managed_by', managedBy)} tone="green" icon="people-outline" />}
+      {relation && <Tag label={lang === 'ur' ? `پروفائل: ${enumLabel('manager_relation', relation)}` : `Profile by ${relation === 'self' ? 'self' : enumLabel('manager_relation', relation).toLowerCase()}`} tone="green" icon="person-outline" />}
+      {!relation && managedBy && managedBy !== 'self' && managedBy !== 'bureau' && <Tag label={enumLabel('managed_by', managedBy)} tone="green" icon="people-outline" />}
     </View>
   );
 }
@@ -101,6 +102,12 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 }
 
 export const tk = (k: string) => k as TKey;
+
+// "Added by bureau · Name" label for bureau-managed profiles.
+export function BureauTag({ name }: { name: string }) {
+  const { lang } = useI18n();
+  return <Tag label={`${lang === 'ur' ? 'بیورو کا پروفائل' : 'Added by bureau'} · ${name}`} tone="gold" icon="business-outline" />;
+}
 
 const styles = StyleSheet.create({
   lock: { position: 'absolute', width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },

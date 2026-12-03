@@ -2,11 +2,11 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { DisplayPhoto } from '../../../components/DisplayPhoto';
-import { Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
+import { BureauTag, Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
 import { Banner, Button, Card, ChipSelect, Field, H2, P, Row, Screen } from '../../../components/ui';
 import { heightText, joinDot, useLabels } from '../../../lib/format';
-import { ENUM_LABELS, useI18n } from '../../../lib/i18n';
+import { ENUM_LABELS, useI18n, useTr } from '../../../lib/i18n';
 import { friendlyError } from '../../../lib/profile';
 import { useSession } from '../../../lib/session';
 import { supabase } from '../../../lib/supabase';
@@ -20,13 +20,15 @@ type Detail = {
   income_band: string | null; religiosity: string | null; is_hafiz: boolean; smokes: boolean | null; about: string | null;
   family: Record<string, string | number | null>; looking_for: { age_min: number | null; age_max: number | null; education_min: string | null; cities: string[]; sects: string[]; notes: string | null };
   verification_level: string; is_premium: boolean; has_photos: boolean; match_score: number;
-  has_display_photo: boolean; number_for_premium: boolean;
+  has_display_photo: boolean; number_for_premium: boolean; manager_relation: string | null;
+  bureau: { name: string; city: string | null; code: string; is_platform: boolean } | null;
   relationship: { interest_id: string | null; interest_status: string | null; interest_sent_by_me: boolean | null; conversation_id: string | null; bureau_suggested: boolean };
 };
 
 export default function MemberProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t, lang, enumLabel } = useI18n();
+  const tr = useTr();
   const { lbl } = useLabels();
   const { active, entitlements } = useSession();
   const [num, setNum] = useState<{ first_name: string; last_name: string | null; phone: string | null; whatsapp: string | null } | null>(null);
@@ -120,12 +122,24 @@ export default function MemberProfile() {
           <Tag label={t('matchPct', { n: d.match_score })} tone="green" />
           {d.is_premium && <Tag label="Premium" tone="gold" icon="diamond-outline" />}
         </Row>
-        <VerificationTags level={d.verification_level} managedBy={d.managed_by} bureauClient={d.is_bureau_client} />
+        <VerificationTags level={d.verification_level} managedBy={d.managed_by} relation={d.bureau ? null : d.manager_relation} />
+        {d.bureau && <BureauTag name={d.bureau.name} />}
         <View style={styles.privacy}>
           <Icon name="lock-closed-outline" size={14} color="#3C4148" />
           <Text style={styles.privacyText}>{t('photoPrivate')}</Text>
         </View>
       </Card>
+
+      {d.bureau && (
+        <View style={styles.verify}>
+          <Icon name="business-outline" size={22} color="#7A5C0E" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.verifyTitle}>{tr(`Managed by ${d.bureau.name}`, `${d.bureau.name} کے زیرِ انتظام`)}{d.bureau.city ? ` · ${d.bureau.city}` : ''}</Text>
+            <Text style={styles.verifyText}>{tr('This profile was added by a marriage bureau. Send an interest; if it is accepted you will chat with the bureau, who speaks for the family.',
+              'یہ پروفائل ایک میرج بیورو نے شامل کیا ہے۔ دلچسپی بھیجیں؛ قبول ہونے پر آپ بیورو سے بات کریں گے جو خاندان کی نمائندگی کرتا ہے۔')}</Text>
+          </View>
+        </View>
+      )}
 
       {d.about && (
         <Card>

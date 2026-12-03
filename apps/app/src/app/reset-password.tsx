@@ -21,7 +21,7 @@ export default function ResetPassword() {
       <TopBar />
       <H1>{t('newPasswordTitle')}</H1>
       {session ? (
-        <Card><SetPasswordForm onDone={() => setTimeout(() => router.replace('/matches'), 1200)} /></Card>
+        <Card><SetPasswordForm onDone={() => setTimeout(() => router.replace('/'), 1200)} /></Card>
       ) : loading || !waited ? (
         <ActivityIndicator color={colors.primary} />
       ) : (

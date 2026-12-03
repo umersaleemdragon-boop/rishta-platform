@@ -21,6 +21,8 @@ function RootNavigator() {
       </Stack.Protected>
       {/* reachable signed-in or not: the email link signs the person in first */}
       <Stack.Screen name="reset-password" />
+      {/* a bureau's one-time client link; works signed-in or not */}
+      <Stack.Screen name="join/[code]" />
     </Stack>
   );
 }

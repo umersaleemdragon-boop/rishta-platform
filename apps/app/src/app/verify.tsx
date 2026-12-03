@@ -26,7 +26,7 @@ export default function Verify() {
       : await supabase.auth.verifyOtp({ phone: phone!, token: code, type: 'sms' });
     setBusy(false);
     if (err) return setError(t('invalidCode'));
-    router.replace('/matches');
+    router.replace('/');
   }
 
   async function resend() {

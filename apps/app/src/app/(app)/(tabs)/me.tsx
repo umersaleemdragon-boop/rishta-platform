@@ -5,14 +5,15 @@ import { Avatar, Icon, Tag } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
 import { Banner, Button, Card, Field, H1, H2, P, Row, Screen, YesNo } from '../../../components/ui';
 import { useAuth } from '../../../lib/auth';
-import { useI18n, type TKey } from '../../../lib/i18n';
+import { useI18n, useTr, type TKey } from '../../../lib/i18n';
 import { friendlyError } from '../../../lib/profile';
-import { useSession } from '../../../lib/session';
+import { isBureauClient, useSession } from '../../../lib/session';
 import { supabase } from '../../../lib/supabase';
 import { colors, radius, space } from '../../../lib/theme';
 
 export default function Me() {
   const { t, lang, enumLabel } = useI18n();
+  const tr = useTr();
   const { session } = useAuth();
   const { fullName, profiles, active, setActiveId, entitlements, staffRole, refresh } = useSession();
   const [nameInput, setNameInput] = useState('');
@@ -29,6 +30,9 @@ export default function Me() {
 
   const tier = entitlements?.tier ?? 'free';
   const tierLabel = tier === 'free' ? t('planFree') : tier === 'basic' ? 'Basic' : tier === 'standard' ? 'Standard' : 'Premium';
+
+  // A client added through a bureau link: the bureau manages the profile; this login only edits details.
+  const client = profiles.some(isBureauClient);
 
   async function setShowNumber(v: boolean) {
     if (!active) return;
@@ -58,7 +62,16 @@ export default function Me() {
         </Pressable>
       )}
 
-      {active && (
+      {client && (
+        <View style={styles.client}>
+          <Icon name="business" color="#E9C766" size={22} />
+          <Text style={styles.staffText}>{tr('Your profile is managed by your marriage bureau', 'آپ کا پروفائل آپ کا میرج بیورو سنبھالتا ہے')}</Text>
+          <Text style={styles.clientHelp}>{tr('The bureau finds rishtas and talks to families for you. Here you can keep your details and photos up to date. To use Zaujyn yourself, create a separate account with another email.',
+            'بیورو آپ کے لیے رشتے ڈھونڈتا اور خاندانوں سے بات کرتا ہے۔ یہاں آپ اپنی معلومات اور تصاویر اپ ڈیٹ رکھ سکتے ہیں۔ خود زوجین استعمال کرنے کے لیے کسی اور ای میل سے الگ اکاؤنٹ بنائیں۔')}</Text>
+        </View>
+      )}
+
+      {active && !client && (
         <Card>
           <Row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <View>
@@ -77,7 +90,7 @@ export default function Me() {
         </Card>
       )}
 
-      {active && (
+      {active && !client && (
         <Card>
           <YesNo label={t('showNumberPremium')} value={active.show_number_to_premium} onChange={setShowNumber} />
           <P muted>{t('showNumberPremiumHelp')}</P>
@@ -92,7 +105,7 @@ export default function Me() {
             <Avatar name={p.first_name} size={48} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{p.first_name}</Text>
-              <Text style={styles.code}>{p.public_code} · {enumLabel('managed_by', p.managed_by)}</Text>
+              <Text style={styles.code}>{p.public_code}{isBureauClient(p) ? '' : ` · ${p.manager_relation ? enumLabel('manager_relation', p.manager_relation) : enumLabel('managed_by', p.managed_by)}`}</Text>
             </View>
             <Tag label={t(`status_${p.status}` as TKey)}
               tone={p.status === 'active' || p.status === 'matched' ? 'green' : p.status === 'suspended' ? 'red' : p.status === 'pending_review' ? 'gold' : 'grey'} />
@@ -102,15 +115,15 @@ export default function Me() {
           {p.status === 'draft' && p.review_note ? <Banner kind="error">{t('reviewNote', { note: p.review_note })}</Banner> : null}
           <Row>
             <View style={{ flexGrow: 1 }}><Button title={p.status === 'draft' ? t('continueProfile') : t('edit')} onPress={() => router.push(`/profile/${p.id}/edit`)} /></View>
-            <View style={{ flexGrow: 1 }}><Button title={t('manageGuardians')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/guardians`)} /></View>
+            {!client && <View style={{ flexGrow: 1 }}><Button title={t('manageGuardians')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/guardians`)} /></View>}
           </Row>
           <Row>
             <View style={{ flexGrow: 1 }}><Button title={t('myPhotos')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/photos`)} /></View>
-            {p.verification_level === 'none' && (
+            {!client && p.verification_level === 'none' && (
               <View style={{ flexGrow: 1 }}><Button title={t('phBtn')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/phone`)} /></View>
             )}
           </Row>
-          {p.verification_level !== 'cnic' && p.verification_level !== 'bureau' && (
+          {!client && p.verification_level !== 'cnic' && p.verification_level !== 'bureau' && (
             <Button title={t('getVerified')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/verify`)} />
           )}
           {profiles.length > 1 && active?.id !== p.id && (
@@ -118,10 +131,10 @@ export default function Me() {
           )}
         </Card>
       ))}
-      <Button title={`+ ${t('createProfile')}`} variant={profiles.length ? 'secondary' : 'primary'}
-        onPress={() => router.push('/profile/new')} disabled={profiles.length >= 5} />
+      {!client && <Button title={`+ ${t('createProfile')}`} variant={profiles.length ? 'secondary' : 'primary'}
+        onPress={() => router.push('/profile/new')} disabled={profiles.length >= 5} />}
       <Button title={t('setPassword')} variant="ghost" onPress={() => router.push('/account/password')} />
-      <Button title={t('joinAsGuardian')} variant="ghost" onPress={() => router.push('/guardian')} />
+      {!client && <Button title={t('joinAsGuardian')} variant="ghost" onPress={() => router.push('/guardian')} />}
       <Button title={t('signOut')} variant="ghost" onPress={() => supabase.auth.signOut()} />
       <Button title={t('delBtn')} variant="ghost" onPress={() => router.push('/account/delete')} />
     </Screen>
@@ -132,6 +145,8 @@ const styles = StyleSheet.create({
   codeBox: { backgroundColor: '#FBF3DC', borderRadius: radius.md, padding: space(3), gap: 2, marginTop: space(2) },
   codeBig: { fontSize: 24, fontWeight: '800', color: colors.primary, letterSpacing: 1 },
   codeHelp: { fontSize: 12.5, color: '#5E470B' },
+  client: { backgroundColor: colors.primary, borderRadius: radius.lg, padding: space(4), gap: space(2) },
+  clientHelp: { color: '#C9D3E0', fontSize: 14, lineHeight: 20 },
   staff: { flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: colors.primary, borderRadius: radius.lg, padding: space(4) },
   staffText: { flex: 1, color: '#fff', fontSize: 16, fontWeight: '700' },
   label: { fontSize: 13, color: colors.muted, fontWeight: '600' },

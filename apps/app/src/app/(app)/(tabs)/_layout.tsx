@@ -1,7 +1,10 @@
-import { Redirect, Tabs } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Redirect, Tabs, type Href } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Icon, type IconName } from '../../../components/kit';
+import { Loading } from '../../../components/ui';
 import { useI18n, type TKey } from '../../../lib/i18n';
-import { isBureauClient, useSession } from '../../../lib/session';
+import { BUREAU_SIGNUP_KEY, isBureauClient, JOIN_KEY, useSession } from '../../../lib/session';
 import { colors } from '../../../lib/theme';
 
 const TABS: { name: string; label: TKey; icon: IconName; iconActive: IconName }[] = [
@@ -15,9 +18,21 @@ const TABS: { name: string; label: TKey; icon: IconName; iconActive: IconName }[
 
 export default function TabsLayout() {
   const { t } = useI18n();
-  const { bureau, profiles } = useSession();
+  const { bureau, profiles, loading } = useSession();
+  // A new login that started as "register my bureau" or from a bureau's join link (e.g. arriving
+  // here from the email confirmation link) continues that, not the members' matches.
+  const [startFlow, setStartFlow] = useState<Href | null | undefined>(undefined);
+  const fresh = !loading && !bureau && profiles.length === 0;
+  useEffect(() => {
+    if (!fresh) return;
+    Promise.all([AsyncStorage.getItem(BUREAU_SIGNUP_KEY), AsyncStorage.getItem(JOIN_KEY)]).then(([b, j]) =>
+      setStartFlow(b === '1' ? '/bureau-register' : j ? (`/profile/new?invite=${encodeURIComponent(j)}` as Href) : null),
+    () => setStartFlow(null));
+  }, [fresh]);
   // Bureau logins have their own section; a client added through a bureau only edits their details.
   if (bureau) return <Redirect href="/bureau" />;
+  if (fresh && startFlow === undefined) return <Loading />;
+  if (fresh && startFlow) return <Redirect href={startFlow} />;
   const clientOnly = profiles.some(isBureauClient);
   return (
     <Tabs screenOptions={{

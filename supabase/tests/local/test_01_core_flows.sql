@@ -529,7 +529,8 @@ begin
   perform public.admin_suggest_match(v_man, test.id('zainab'), 'Similar family background, both from Lahore');
 
   perform test.login('00000000-0000-0000-0000-0000000000b6');
-  assert exists (select 1 from public.search_profiles(v_man) where profile_id = test.id('zainab')), 'consented offline client listed';
+  assert not exists (select 1 from public.search_profiles(v_man) where profile_id = test.id('zainab')), 'bureau clients not in Matches';
+  assert exists (select 1 from public.search_bureau_profiles(v_man) where profile_id = test.id('zainab') and is_platform), 'consented offline client in Bureau rishtas';
   assert exists (select 1 from public.bureau_suggestions where profile_id = v_man), 'suggestion visible';
   v_int := public.send_interest(v_man, test.id('zainab'));
 
@@ -771,6 +772,135 @@ begin
   perform test.login(test.id('u_hina'));
   assert (public.my_entitlements(test.id('hina')) ->> 'tier') = 'standard', 'add-on does not change tier';
   assert (public.my_entitlements(test.id('hina')) ->> 'has_bureau_service')::boolean, 'add-on active';
+  perform test.logout();
+end $$;
+
+-- ================================================= 22. partner bureaus ===
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000c1', 'owner.a@bureau.test', '{"full_name":"Bureau A Owner"}'),
+  ('00000000-0000-0000-0000-0000000000c2', 'owner.b@bureau.test', '{"full_name":"Bureau B Owner"}'),
+  ('00000000-0000-0000-0000-0000000000c3', 'client@example.com',  '{"full_name":"Client"}'),
+  ('00000000-0000-0000-0000-0000000000c4', 'staff.a@bureau.test', '{"full_name":"Bureau A Staff"}');
+do $$
+declare v_a uuid; v_b uuid; v_ay uuid; v_bi uuid; v_int uuid; v_conv uuid; v jsonb; v_code text; v_client uuid; n int;
+  c1 uuid := '00000000-0000-0000-0000-0000000000c1'; c2 uuid := '00000000-0000-0000-0000-0000000000c2';
+  c3 uuid := '00000000-0000-0000-0000-0000000000c3'; c4 uuid := '00000000-0000-0000-0000-0000000000c4';
+begin
+  perform test.login(test.id('u_ali'));
+  perform test.throws($q$ select public.admin_create_bureau('X', null, null, null, null, 'owner.a@bureau.test') $q$, 'not_authorized');
+  perform test.login(test.id('admin'));
+  v_a := public.admin_create_bureau('Rishta House', 'Lahore', '03001230000', '03001230000', null, 'owner.a@bureau.test');
+  v_b := public.admin_create_bureau('Milan Bureau', 'Karachi', '03211110000', null, null, 'owner.b@bureau.test');
+  perform test.throws($q$ select public.admin_create_bureau('YY', null, null, null, null, 'nobody@x.test') $q$, 'account_not_found');
+  perform test.throws($q$ select public.admin_create_bureau('YY', null, null, null, null, 'owner.a@bureau.test') $q$, 'already_in_bureau');
+
+  -- Bureau A adds a client itself (needs the client's consent)
+  perform test.login(c1);
+  assert (public.bureau_me() ->> 'name') = 'Rishta House' and (public.bureau_me() ->> 'role') = 'owner', 'bureau_me';
+  perform test.throws($q$ select public.bureau_create_profile('Ayesha', 'female', '1998-01-01', 'never_married', 0::smallint, 160::smallint, false) $q$, 'consent_required');
+  v_ay := public.bureau_create_profile('Ayesha', 'female', '1998-01-01', 'never_married', 0::smallint, 160::smallint, true);
+  perform test.logout();   -- copy Sara's community details so Ali's preferences match
+  update public.profiles set (city, sect, caste, education_level, mother_tongue, religiosity) =
+    (select city, sect, caste, education_level, mother_tongue, religiosity from public.profiles where id = test.id('sara'))
+   where id = v_ay;
+  perform test.login(c1);
+  update public.profile_private set contact_phone = '03005556666' where profile_id = v_ay;
+  update public.profiles set status = 'pending_review' where id = v_ay;
+  assert (select contact_phone from public.profile_private where profile_id = v_ay) = '03005556666', 'bureau reads own client number';
+  perform test.throws(format('update public.profiles set bureau_id = %L where id = %L', v_b, v_ay), 'field_locked');
+  perform test.login(test.id('verifier'));
+  perform public.admin_review_profile(v_ay, true, null);
+
+  -- Bureau B: a male client
+  perform test.login(c2);
+  v_bi := public.bureau_create_profile('Bilal', 'male', '1994-05-05', 'never_married', 0::smallint, 178::smallint, true);
+  update public.profiles set (city, sect, education_level) = ('lahore', 'sunni', 'masters') where id = v_bi;
+  update public.profiles set status = 'pending_review' where id = v_bi;
+  perform test.login(test.id('verifier'));
+  perform public.admin_review_profile(v_bi, true, null);
+
+  -- Bureau B sees A's client, but not the number (until A shares) and not the raw rows
+  perform test.login(c2);
+  select count(*) into n from public.bureau_browse('others') where profile_id = v_ay and phone is null;
+  assert n = 1, 'other bureau client listed without number';
+  assert (select count(*) from public.profiles where id = v_ay) = 0, 'no direct row access to other bureau clients';
+  assert (select count(*) from public.profile_private where profile_id = v_ay) = 0, 'no private access to other bureau clients';
+  assert (public.bureau_profile_detail(v_ay) -> 'contact') = 'null'::jsonb, 'detail hides number';
+  assert exists (select 1 from public.bureau_directory() where name = 'Rishta House'), 'bureau directory';
+  -- partner bureaus never see or contact self-registered members
+  perform test.throws(format('select * from public.search_profiles(%L)', v_bi), 'not_authorized');
+  perform test.throws(format('select public.get_profile_detail(%L, %L)', v_bi, test.id('sara')), 'not_found');
+  perform test.throws(format('select public.send_interest(%L, %L)', v_bi, test.id('sara')), 'bureau_cannot_contact_members');
+  perform test.throws(format('select * from public.search_bureau_profiles(%L)', v_bi), 'not_authorized');
+  -- bureau to bureau is fine
+  v_int := public.send_interest(v_bi, v_ay, 'Assalam o Alaikum, our client may suit yours');
+  perform test.login(c1);
+  perform test.throws(format('update public.bureaus set name = ''hack'' where id = %L', v_a), 'permission denied');
+  perform public.bureau_update('Rishta House', 'Lahore', '03001230000', '03001230000', null, true);
+  assert exists (select 1 from public.bureau_activity() where kind = 'interest' and item_id = v_int), 'bureau inbox shows interest';
+  v_conv := public.respond_interest(v_int, true);
+  perform public.send_message(v_conv, v_ay, 'Walaikum salam, please share details');
+  perform test.login(c2);
+  assert (select phone from public.bureau_browse('others') where profile_id = v_ay) = '03005556666', 'shared number visible';
+  assert exists (select 1 from public.bureau_activity() where kind = 'chat' and item_id = v_conv), 'chat in bureau inbox';
+
+  -- Members: bureau clients only in "Bureau rishtas", contact goes to the bureau
+  perform test.login(test.id('u_ali'));
+  assert not exists (select 1 from public.search_profiles(test.id('ali')) where profile_id = v_ay), 'not in Matches';
+  assert exists (select 1 from public.search_bureau_profiles(test.id('ali')) where profile_id = v_ay and bureau_name = 'Rishta House'), 'in Bureau rishtas';
+  assert (public.get_profile_detail(test.id('ali'), v_ay) -> 'bureau' ->> 'name') = 'Rishta House', 'detail names the bureau';
+  perform test.throws(format('select public.premium_view_number(%L, %L)', test.id('ali'), v_ay), 'number_not_shared');
+  perform public.send_interest(test.id('ali'), v_ay);
+  perform test.login(c1);
+  assert exists (select 1 from public.notifications where user_id = c1 and type = 'interest_received'), 'bureau login notified';
+
+  -- "Add member" link
+  v := public.bureau_create_invite('Client from office');
+  v_code := v ->> 'code';
+  assert length(v_code) = 12, 'code length';
+  perform test.throws(format('select public.bureau_invite_create_profile(%L, ''X'', ''male'', ''1990-01-01'', ''never_married'', 0::smallint, 170::smallint)', v_code), 'not_authorized');
+  perform test.login(c3);
+  assert (public.bureau_invite_info(lower(substr(v_code,1,4)) || '-' || substr(v_code,5)) ->> 'valid')::boolean, 'code accepted with dashes / lower case';
+  assert (public.bureau_invite_info('ZZZZZZZZZZZZ') ->> 'valid')::boolean = false, 'unknown code rejected';
+  v_client := public.bureau_invite_create_profile(v_code, 'Usman', 'male', '1992-02-02', 'never_married', 0::smallint, 175::smallint);
+  perform test.throws(format('select public.bureau_invite_create_profile(%L, ''Usman2'', ''male'', ''1992-02-02'', ''never_married'', 0::smallint, 175::smallint)', v_code), 'invite_invalid');
+  assert (select bureau_id from public.profiles where id = v_client) = v_a, 'client profile under the bureau';
+  assert (select listing_consent from public.profiles where id = v_client), 'client consent recorded';
+  update public.profiles set about = 'I am a doctor' where id = v_client;
+  assert (select about from public.profiles where id = v_client) = 'I am a doctor', 'client edits own details';
+  update public.profile_private set contact_phone = '03117778888' where profile_id = v_client;
+  perform test.throws(format('select * from public.search_profiles(%L)', v_client), 'not_authorized');
+  perform test.throws(format('select public.send_interest(%L, %L)', v_client, test.id('sara')), 'not_authorized');
+  perform test.throws(format('update public.profiles set bureau_id = null, source = ''self_registered'' where id = %L', v_client), 'field_locked');
+  perform test.login(c1);
+  assert (select client_has_login and phone = '03117778888' from public.bureau_browse('mine') where profile_id = v_client), 'bureau sees client + number';
+  assert exists (select 1 from public.notifications where user_id = c1 and type = 'bureau_client_joined'), 'bureau told client joined';
+  v := public.bureau_create_invite(null);
+  perform public.bureau_revoke_invite((v ->> 'id')::uuid);
+  assert (public.bureau_invite_info(v ->> 'code') ->> 'reason') = 'revoked', 'revoked link';
+  v := public.bureau_create_invite(null);
+  perform test.logout();
+  update public.bureau_invites set expires_at = now() - interval '1 minute' where id = (v ->> 'id')::uuid;
+  perform test.login(c3);
+  assert (public.bureau_invite_info(v ->> 'code') ->> 'reason') = 'expired', 'expired link';
+
+  -- team: owner adds staff; staff cannot add more
+  perform test.login(c1);
+  perform public.bureau_add_member('staff.a@bureau.test');
+  perform test.login(c4);
+  assert (public.bureau_me() ->> 'role') = 'staff', 'staff joined';
+  assert exists (select 1 from public.bureau_browse('mine') where profile_id = v_ay), 'staff sees bureau profiles';
+  perform test.throws($q$ select public.bureau_add_member('client@example.com') $q$, 'not_authorized');
+
+  -- suspension cuts access
+  perform test.login(test.id('admin'));
+  perform public.admin_set_bureau_status(v_b, 'suspended');
+  assert (select count(*) from public.admin_list_bureaus()) = 3, 'admin lists platform + 2 partners';
+  perform test.login(c2);
+  assert public.bureau_me() is null, 'suspended bureau has no access';
+  perform test.throws($q$ select * from public.bureau_browse('all') $q$, 'not_authorized');
+  perform test.login(test.id('u_hina'));
+  assert not exists (select 1 from public.search_bureau_profiles(test.id('hina')) where profile_id = v_bi), 'suspended bureau profiles hidden';
   perform test.logout();
 end $$;
 

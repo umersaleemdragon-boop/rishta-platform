@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, type Href } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../lib/auth';
 import { ENUM_LABELS, useI18n, useTr, type TKey } from '../lib/i18n';
 import { useLookups } from '../lib/lookups';
+import type { ParsedRishta } from '../lib/parseRishta';
 import { normalizeAnyMobile } from '../lib/phone';
 import {
   buildDob, cmToFtIn, EDITABLE_PROFILE_FIELDS, friendlyError, ftInToCm, loadProfileBundle, normalizeLookup, pick, toInt,
@@ -13,6 +14,7 @@ import {
 import { JOIN_KEY, useSession } from '../lib/session';
 import { supabase } from '../lib/supabase';
 import { colors, radius, space } from '../lib/theme';
+import { WA_DRAFT_KEY } from './ParsedRishtaSummary';
 import { TopBar } from './TopBar';
 import { Banner, Button, Card, ChipSelect, Field, H1, Loading, LookupSelect, MultiChipSelect, P, Row, Screen, YesNo } from './ui';
 
@@ -25,8 +27,8 @@ const s = (v: number | null | undefined) => (v == null ? '' : String(v));
 // or a client through a bureau's one-time link (the profile then belongs to that bureau).
 const RELATION_TO_MANAGED: Record<string, string> = { self: 'self', father: 'parent', mother: 'parent', brother: 'sibling', sister: 'sibling', relative: 'relative' };
 
-export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode }: {
-  profileId?: string; initialStep?: number; invite?: string; bureauMode?: boolean;
+export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode, fromDraft }: {
+  profileId?: string; initialStep?: number; invite?: string; bureauMode?: boolean; fromDraft?: boolean;
 }) {
   const { t, lang, enumLabel } = useI18n();
   const tr = useTr();
@@ -49,6 +51,69 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const draft = useRef<ParsedRishta | null>(null);
+  const [draftLoaded, setDraftLoaded] = useState(false);
+
+  // Prefill from a pasted WhatsApp message (bureau-add). Everything stays editable.
+  useEffect(() => {
+    if (!fromDraft || profileId) return;
+    AsyncStorage.getItem(WA_DRAFT_KEY).then((raw) => {
+      if (!raw) return;
+      const d = JSON.parse(raw) as ParsedRishta;
+      draft.current = d;
+      setP((x) => ({ ...x, first_name: d.first_name ?? x.first_name, gender: (d.gender ?? x.gender) as Profile['gender'],
+        marital_status: (d.marital_status ?? x.marital_status) as Profile['marital_status'] }));
+      if (d.dob) setDob({ d: d.dob.d, m: d.dob.m, y: d.dob.y });
+      if (d.height) setHeight(d.height);
+      setDraftLoaded(true);
+    }).catch(() => {});
+  }, [fromDraft, profileId]);
+
+  // After the profile exists, save the rest of the pasted details so every later step opens filled in.
+  async function saveDraftRest(newId: string) {
+    const d = draft.current;
+    if (!d) return;
+    const str = (v?: string, n = 120) => (v?.trim() ? v.trim().slice(0, n) : undefined);
+    // keys from the reader are already canonical; only tidy them when the lookup list has loaded
+    const norm = (v: string | undefined, cat: string) => (!v ? undefined : lookupOptions(cat, 'en').length ? normalizeLookup(v, lookupOptions(cat, 'en')) ?? undefined : v);
+    const fields: Record<string, unknown> = {
+      sect: norm(d.sect, 'sect'),
+      caste: norm(d.caste, 'caste'),
+      mother_tongue: norm(d.mother_tongue, 'mother_tongue'),
+      city: norm(d.city, 'city'),
+      country: d.country ?? undefined,
+      education_level: d.education_level, degree_title: str(d.degree_title), institution: str(d.institution),
+      profession: str(d.profession), monthly_income_pkr: d.monthly_income_pkr,
+      father_occupation: str(d.father_occupation), mother_occupation: str(d.mother_occupation),
+      brothers_count: d.brothers_count, sisters_count: d.sisters_count, married_siblings: d.married_siblings,
+      house_ownership: d.house_ownership, house_size: str(d.house_size, 60),
+      about: str(d.about, 2000), family_about: str(d.family_about, 2000),
+    };
+    const clean = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+    if (Object.keys(clean).length) {
+      const { error: err } = await supabase.from('profiles').update(pick(clean as Partial<Profile>, EDITABLE_PROFILE_FIELDS)).eq('id', newId);
+      if (err) throw err;
+    }
+    const pr = d.pref;
+    const hMin = pr.height_min ? ftInToCm(pr.height_min.ft, pr.height_min.inch) : null;
+    const hMax = pr.height_max ? ftInToCm(pr.height_max.ft, pr.height_max.inch) : null;
+    const okAge = (a?: number) => (a && a >= 18 && a <= 80 ? a : null);
+    const aMin = okAge(pr.age_min), aMax = okAge(pr.age_max);
+    const { error: e2 } = await supabase.from('partner_preferences').update({
+      age_min: aMin && aMax && aMin > aMax ? null : aMin, age_max: aMax,
+      height_min_cm: hMin, height_max_cm: hMin && hMax && hMin > hMax ? null : hMax,
+      education_min: pr.education_min ?? null, castes: pr.castes, sects: pr.sects, cities: pr.cities,
+      marital_statuses: pr.marital_statuses, notes: pr.notes?.slice(0, 1000) ?? null,
+    }).eq('profile_id', newId);
+    if (e2) throw e2;
+    const phone = d.contact_phone ? normalizeAnyMobile(d.contact_phone) : null;
+    if (phone || d.address) {
+      const { error: e3 } = await supabase.from('profile_private')
+        .update({ ...(phone ? { contact_phone: phone, whatsapp_number: phone } : {}), ...(d.address ? { address: d.address.slice(0, 300) } : {}) })
+        .eq('profile_id', newId);
+      if (e3) throw e3;
+    }
+  }
 
   useEffect(() => {
     if (!profileId) return;
@@ -122,6 +187,10 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode }
               throw err;
             }
             if (invite) await AsyncStorage.removeItem(JOIN_KEY).catch(() => {});
+            if (draft.current) {
+              try { await saveDraftRest(data as string); } catch { /* the steps below still let them fill it in */ }
+              await AsyncStorage.removeItem(WA_DRAFT_KEY).catch(() => {});
+            }
             setId(data as string);
             await refresh();
             router.replace(`/profile/${data}/edit?step=1`);
@@ -241,6 +310,10 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode }
               style={[styles.dot, i === stepIdx && styles.dotActive, i < stepIdx && styles.dotDone]} />
           ))}
         </View>
+      )}
+      {draftLoaded && !id && (
+        <Banner>{tr('Filled in from the WhatsApp message. Check each step, fix anything wrong, and add photos at the end.',
+          'واٹس ایپ میسج سے بھرا گیا ہے۔ ہر مرحلہ چیک کریں، غلطی درست کریں، اور آخر میں تصویریں لگائیں۔')}</Banner>
       )}
       {invite && !id && inviteInfo && !inviteInfo.valid && (
         <Banner kind="error">{tr('This link is not valid any more. Ask your bureau for a new link.', 'یہ لنک اب درست نہیں۔ اپنے بیورو سے نیا لنک لیں۔')}</Banner>

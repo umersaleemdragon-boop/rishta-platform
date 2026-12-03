@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.28.0",
   "scripts": {
-    "db:test:local": "bash supabase/tests/local/run.sh"
+    "db:test:local": "bash supabase/tests/local/run.sh",
+    "test:parser": "node --no-warnings apps/app/test/parseRishta.test.mjs"
   }
 }

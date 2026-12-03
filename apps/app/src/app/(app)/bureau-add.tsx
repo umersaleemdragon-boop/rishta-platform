@@ -1,9 +1,12 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { ParsedRishtaSummary, WA_DRAFT_KEY } from '../../components/ParsedRishtaSummary';
 import { TopBar } from '../../components/TopBar';
 import { Banner, Button, Card, Field, H1, H2, P, Row, Screen } from '../../components/ui';
 import { useI18n, useTr } from '../../lib/i18n';
+import { parseRishtaMessage, splitRishtaMessages, type ParsedRishta } from '../../lib/parseRishta';
 import { friendlyError } from '../../lib/profile';
 import { useSession } from '../../lib/session';
 import { supabase } from '../../lib/supabase';
@@ -21,6 +24,26 @@ export default function BureauAdd() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paste, setPaste] = useState('');
+  const [parsed, setParsed] = useState<ParsedRishta | null>(null);
+  const [manyMessages, setManyMessages] = useState(0);
+
+  function readMessage() {
+    try {
+      const msgs = splitRishtaMessages(paste);
+      setManyMessages(msgs.length > 1 ? msgs.length : 0);
+      setParsed(msgs.length ? parseRishtaMessage(msgs[0]) : null);
+    } catch {
+      setError(tr('Could not read this message on this browser. Please update your browser, or enter the details yourself.',
+        'اس براؤزر پر میسج نہیں پڑھا جا سکا۔ براؤزر اپ ڈیٹ کریں یا معلومات خود درج کریں۔'));
+    }
+  }
+
+  async function useParsed() {
+    if (!parsed) return;
+    await AsyncStorage.setItem(WA_DRAFT_KEY, JSON.stringify(parsed)).catch(() => {});
+    router.push('/profile/new?bureau=1&draft=1');
+  }
 
   async function create() {
     setBusy(true); setError(null); setCopied(false);
@@ -68,6 +91,27 @@ export default function BureauAdd() {
                 onPress={() => Linking.openURL(`https://wa.me/?text=${encodeURIComponent(waText)}`)} /></View>
             </Row>
             <Button title={tr('Make another link', 'ایک اور لنک بنائیں')} variant="ghost" onPress={() => { setLink(null); setNote(''); }} />
+          </>
+        )}
+      </Card>
+
+      <Card>
+        <H2>{tr('Paste a WhatsApp message', 'واٹس ایپ میسج پیسٹ کریں')}</H2>
+        <P muted>{tr('Copy a rishta message from WhatsApp and paste it here. Zaujyn fills the form for you; you check each step and add photos before it goes live.',
+          'واٹس ایپ سے رشتے کا میسج کاپی کر کے یہاں پیسٹ کریں۔ زوجین فارم خود بھر دے گا؛ آپ ہر مرحلہ چیک کریں اور تصویریں لگائیں۔')}</P>
+        <Field label={tr('Message', 'میسج')} required value={paste} multiline maxLength={8000} testID="wa-paste"
+          onChangeText={(v) => { setPaste(v); setParsed(null); }}
+          placeholder={tr('Name: …\nAge: …\nHeight: …\nCaste: …', 'نام …\nعمر …\nقد …\nقوم …')} />
+        {!parsed ? (
+          <Button title={tr('Read message', 'میسج پڑھیں')} variant="secondary" onPress={readMessage} disabled={paste.trim().length < 20} testID="wa-read" />
+        ) : (
+          <>
+            {manyMessages > 1 && (
+              <Banner>{tr(`This looks like ${manyMessages} profiles. Only the first one is used here — paste the others one by one.`,
+                `یہ ${manyMessages} پروفائل لگ رہے ہیں۔ یہاں صرف پہلا لیا گیا ہے — باقی ایک ایک کر کے پیسٹ کریں۔`)}</Banner>
+            )}
+            <ParsedRishtaSummary r={parsed} />
+            <Button title={tr('Continue — check and save', 'آگے — چیک کر کے محفوظ کریں')} onPress={useParsed} testID="wa-continue" />
           </>
         )}
       </Card>

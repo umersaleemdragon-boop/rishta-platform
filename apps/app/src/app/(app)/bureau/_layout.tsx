@@ -1,8 +1,10 @@
 import { Redirect, Tabs } from 'expo-router';
 import { Icon, type IconName } from '../../../components/kit';
-import { Loading } from '../../../components/ui';
+import { TopBar } from '../../../components/TopBar';
+import { Banner, Button, H1, Loading, Screen } from '../../../components/ui';
 import { useTr } from '../../../lib/i18n';
 import { useSession } from '../../../lib/session';
+import { supabase } from '../../../lib/supabase';
 import { colors } from '../../../lib/theme';
 
 // The bureau login's own section: its clients, other bureaus, inbox and settings.
@@ -19,6 +21,19 @@ export default function BureauLayout() {
   const { bureau, loading } = useSession();
   if (loading) return <Loading />;
   if (!bureau) return <Redirect href="/matches" />;
+  if (bureau.status === 'rejected' || bureau.status === 'suspended') {
+    return (
+      <Screen>
+        <TopBar />
+        <H1>{bureau.name}</H1>
+        <Banner kind="error">{bureau.status === 'rejected'
+          ? tr('Your bureau registration was not approved. Please contact Zaujyn if you think this is a mistake.', 'آپ کے بیورو کی رجسٹریشن منظور نہیں ہوئی۔ اگر یہ غلطی ہے تو زوجین سے رابطہ کریں۔')
+          : tr('Your bureau account is paused by Zaujyn. Please contact Zaujyn.', 'زوجین نے آپ کا بیورو اکاؤنٹ روک دیا ہے۔ براہِ کرم زوجین سے رابطہ کریں۔')}</Banner>
+        <Button title={tr('Sign out', 'سائن آؤٹ')} variant="ghost" onPress={() => supabase.auth.signOut()} />
+      </Screen>
+    );
+  }
+  const pending = bureau.status === 'pending';
   return (
     <Tabs screenOptions={{
       headerShown: false,
@@ -31,6 +46,8 @@ export default function BureauLayout() {
       {TABS.map((tab) => (
         <Tabs.Screen key={tab.name} name={tab.name} options={{
           title: tr(tab.en, tab.ur),
+          // until Zaujyn approves the bureau it works only with its own clients
+          href: pending && (tab.name === 'bureaus' || tab.name === 'all') ? null : undefined,
           tabBarIcon: ({ color, focused, size }) => <Icon name={focused ? tab.iconActive : tab.icon} color={String(color)} size={size} />,
         }} />
       ))}

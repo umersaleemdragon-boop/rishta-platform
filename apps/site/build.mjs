@@ -116,7 +116,7 @@ ${body}
         <a class="brand" href="/">${LOGO}<span><b>Zaujyn</b><span class="urdu">زوجین</span></span></a>
         <p style="margin:14px 0 0;max-width:320px">A family-first rishta service from a Pakistani marriage bureau. Private by default, checked by real people.</p>
       </div>
-      <div><h4>Zaujyn</h4><ul><li><a href="/how-it-works">How it works</a></li><li><a href="/plans">Plans &amp; prices</a></li><li><a href="/about">About us</a></li><li><a href="/contact">Contact</a></li></ul></div>
+      <div><h4>Zaujyn</h4><ul><li><a href="/how-it-works">How it works</a></li><li><a href="/plans">Plans &amp; prices</a></li><li><a href="/about">About us</a></li><li><a href="/bureau-signup">For marriage bureaus</a></li><li><a href="/contact">Contact</a></li></ul></div>
       <div><h4>Trust</h4><ul><li><a href="/safety">Safety tips</a></li><li><a href="/community-guidelines">Community guidelines</a></li><li><a href="/refund-policy">Refund policy</a></li><li><a href="/delete-account">Delete account</a></li></ul></div>
       <div><h4>Legal</h4><ul><li><a href="/terms">Terms &amp; conditions</a></li><li><a href="/privacy">Privacy policy</a></li><li><a href="/sign-in">Log in</a></li><li><a href="/sign-up">Create free profile</a></li></ul></div>
     </div>
@@ -179,7 +179,7 @@ for (const f of readdirSync(join(here, 'static'))) {
 // 4. app routes -> app shell (all other paths are files or the 404 page)
 const APP = ['/sign-in', '/sign-up', '/verify', '/reset-password', '/matches', '/interests', '/chats', '/family', '/me', '/upgrade',
   '/guardian', '/admin', '/admin/*', '/member/*', '/chat/*', '/profile/*', '/account/*',
-  '/bureau-rishtas', '/bureau', '/bureau/*', '/bureau-add', '/bureau-profile/*', '/join/*'];
+  '/bureau-rishtas', '/bureau', '/bureau/*', '/bureau-add', '/bureau-profile/*', '/join/*', '/bureau-signup', '/bureau-register'];
 writeFileSync(join(out, '_redirects'), APP.map((p) => `${p} /app 200`).join('\n') + '\n');
 
 // 4b. security headers for every page (blocks clickjacking, forces HTTPS)

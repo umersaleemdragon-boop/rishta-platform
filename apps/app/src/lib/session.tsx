@@ -11,7 +11,8 @@ export type MyProfile = {
 };
 export type Bureau = {
   id: string; code: string; name: string; city: string | null; phone: string | null; whatsapp: string | null; address: string | null;
-  is_platform: boolean; share_numbers_with_bureaus: boolean; role: 'owner' | 'staff'; profiles_total: number; profiles_active: number;
+  is_platform: boolean; share_numbers_with_bureaus: boolean; role: 'owner' | 'staff';
+  status: 'pending' | 'active' | 'rejected' | 'suspended'; profiles_total: number; profiles_active: number;
 };
 export type Guarded = { profile_id: string; public_code: string; first_name: string; relation: string; status: string };
 export type Entitlements = {
@@ -106,3 +107,5 @@ export const canBrowse = (p: MyProfile | null) => !!p && p.source !== 'bureau_of
 // A profile created through a bureau's link: the bureau manages it, the client only edits details.
 export const isBureauClient = (p: MyProfile | null) => !!p && p.source === 'bureau_offline';
 export const JOIN_KEY = 'zaujyn.joinCode';
+// Set by zaujyn.com/bureau-signup so the bureau form opens right after sign-up.
+export const BUREAU_SIGNUP_KEY = 'zaujyn.bureauSignup';

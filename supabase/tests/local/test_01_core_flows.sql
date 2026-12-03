@@ -897,10 +897,70 @@ begin
   perform public.admin_set_bureau_status(v_b, 'suspended');
   assert (select count(*) from public.admin_list_bureaus()) = 3, 'admin lists platform + 2 partners';
   perform test.login(c2);
-  assert public.bureau_me() is null, 'suspended bureau has no access';
+  assert (public.bureau_me() ->> 'status') = 'suspended', 'suspended bureau sees only its status';
   perform test.throws($q$ select * from public.bureau_browse('all') $q$, 'not_authorized');
   perform test.login(test.id('u_hina'));
   assert not exists (select 1 from public.search_bureau_profiles(test.id('hina')) where profile_id = v_bi), 'suspended bureau profiles hidden';
+  perform test.logout();
+end $$;
+
+-- ============================================= 23. bureau self sign-up ===
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000d1', 'new.bureau@bureau.test', '{"full_name":"New Bureau Owner"}');
+do $$
+declare d1 uuid := '00000000-0000-0000-0000-0000000000d1'; c1 uuid := '00000000-0000-0000-0000-0000000000c1';
+  v_n uuid; v_p uuid; v_ay uuid; v jsonb;
+begin
+  select id into v_ay from public.profiles where first_name = 'Ayesha' and source = 'bureau_offline';
+  -- a member login cannot become a bureau
+  perform test.login(test.id('u_ali'));
+  perform test.throws($q$ select public.bureau_register('X Bureau', 'Lahore', '03001112222', null, null, 'Owner', '3520212345671') $q$, 'has_member_profile');
+  perform test.login(d1);
+  perform test.throws($q$ select public.bureau_register('X Bureau', 'Lahore', '03001112222', null, null, 'Owner', '123') $q$, 'invalid_input');
+  v_n := public.bureau_register('Naya Bureau', 'Multan', '0300-1112222', null, null, 'Owner Name', '35202-1234567-1');
+  assert (public.bureau_me() ->> 'status') = 'pending', 'pending after sign-up';
+  perform test.throws($q$ select public.bureau_register('Again', 'Lahore', '03001112222', null, null, 'Owner', '3520212345671') $q$, 'already_in_bureau');
+  -- pending: own work is allowed
+  v_p := public.bureau_create_profile('Sana', 'female', '1997-03-03', 'never_married', 0::smallint, 158::smallint, true);
+  assert exists (select 1 from public.bureau_browse('mine') where profile_id = v_p), 'pending bureau sees own profiles';
+  v := public.bureau_create_invite(null);
+  assert (public.bureau_invite_info(v ->> 'code') ->> 'valid')::boolean, 'pending bureau links work';
+  assert (select owner_cnic from public.bureau_applications where bureau_id = v_n) = '3520212345671', 'owner sees own application';
+  -- pending: cannot see or contact other bureaus
+  perform test.throws($q$ select * from public.bureau_browse('others') $q$, 'bureau_pending');
+  perform test.throws($q$ select * from public.bureau_directory() $q$, 'bureau_pending');
+  perform test.throws(format('select public.bureau_profile_detail(%L)', v_ay), 'bureau_pending');
+  assert (select count(*) from public.bureaus where id <> v_n) = 0, 'pending bureau reads no other bureau rows';
+  perform test.logout();
+  update public.profiles set (city, sect, caste, education_level, mother_tongue, religiosity) =
+    (select city, sect, caste, education_level, mother_tongue, religiosity from public.profiles where id = test.id('sara'))
+   where id = v_p;
+  perform test.login(d1);
+  update public.profiles set status = 'pending_review' where id = v_p;
+  perform test.login(test.id('verifier'));
+  perform public.admin_review_profile(v_p, true, null);
+  perform test.throws(format('select public.admin_set_bureau_status(%L, ''active'')', v_n), 'not_authorized');
+  -- members never see a bureau that is not approved
+  perform test.login(test.id('u_ali'));
+  assert not exists (select 1 from public.search_bureau_profiles(test.id('ali')) where profile_id = v_p), 'pending bureau hidden from members';
+  perform test.throws(format('select public.get_profile_detail(%L, %L)', test.id('ali'), v_p), 'not_found');
+  perform test.throws(format('select public.send_interest(%L, %L)', test.id('ali'), v_p), 'not_found');
+  -- other bureaus see neither the application nor the pending bureau
+  perform test.login(c1);
+  assert (select count(*) from public.bureau_applications) = 0, 'other bureaus cannot read applications';
+  assert not exists (select 1 from public.bureau_directory() where bureau_id = v_n), 'pending not in directory';
+  assert not exists (select 1 from public.bureau_browse('others') where profile_id = v_p), 'pending bureau profiles hidden from bureaus';
+  -- super admin approves
+  perform test.login(test.id('admin'));
+  assert (select status = 'pending' and owner_cnic = '3520212345671' from public.admin_list_bureaus() where bureau_id = v_n), 'admin sees application';
+  perform public.admin_set_bureau_status(v_n, 'active', 'Called and checked');
+  perform test.throws(format('select public.admin_set_bureau_status(%L, ''rejected'')', v_n), 'invalid_state');
+  perform test.login(d1);
+  assert (public.bureau_me() ->> 'status') = 'active', 'approved';
+  assert exists (select 1 from public.notifications where user_id = d1 and type = 'bureau_active'), 'owner told about approval';
+  assert exists (select 1 from public.bureau_browse('others') where profile_id = v_ay), 'approved bureau sees others';
+  perform test.login(test.id('u_ali'));
+  assert exists (select 1 from public.search_bureau_profiles(test.id('ali')) where profile_id = v_p), 'approved bureau listed to members';
   perform test.logout();
 end $$;
 

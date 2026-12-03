@@ -8,7 +8,7 @@ import { supabase } from '../../../lib/supabase';
 import { colors, radius, space } from '../../../lib/theme';
 
 type B = { bureau_id: string; code: string; name: string; city: string | null; phone: string | null; whatsapp: string | null;
-  status: string; is_platform: boolean; owner_email: string | null; logins: number; profiles_total: number; profiles_active: number; created_at: string };
+  address: string | null; status: string; is_platform: boolean; owner_email: string | null; owner_name: string | null; owner_cnic: string | null; logins: number; profiles_total: number; profiles_active: number; created_at: string };
 
 const EMPTY = { name: '', city: '', phone: '', whatsapp: '', address: '', email: '' };
 
@@ -36,24 +36,45 @@ export default function Bureaus() {
     setF(EMPTY); load();
   }
 
-  async function setStatus(b: B, status: 'active' | 'suspended') {
+  async function setStatus(b: B, status: 'active' | 'suspended' | 'rejected') {
     setBusy(true); setMsg(null);
-    const { error } = await supabase.rpc('admin_set_bureau_status', { p_bureau: b.bureau_id, p_status: status });
+    const { error } = await supabase.rpc('admin_set_bureau_status', { p_bureau: b.bureau_id, p_status: status, p_note: null });
     setBusy(false);
     if (error) return setMsg({ kind: 'error', text: error.hint || error.message });
+    if (status === 'active' && b.status === 'pending') setMsg({ kind: 'success', text: `${b.name} approved. The owner has been notified.` });
     load();
   }
+  const pending = rows.filter((b) => b.status === 'pending');
+  const others = rows.filter((b) => b.status !== 'pending');
+  const cnic = (c: string | null) => (c && c.length === 13 ? `${c.slice(0, 5)}-${c.slice(5, 12)}-${c.slice(12)}` : c);
 
   const set = (k: keyof typeof EMPTY) => (v: string) => setF({ ...f, [k]: v });
 
   return (
     <>
-      <PageTitle title="Bureaus" sub="Partner bureaus get their own login to manage clients and contact other bureaus. They never see or contact individual members." />
+      <PageTitle title="Bureaus" sub="Bureaus register themselves at zaujyn.com/bureau-signup. Approve them here. They never see or contact individual members." />
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
 
+      <Text style={styles.h2}>Waiting for approval ({pending.length})</Text>
+      {pending.length === 0 && <Text style={styles.sub}>No new registrations.</Text>}
+      {pending.map((b) => (
+        <Panel key={b.bureau_id}>
+          <Text style={styles.name}>{b.name}</Text>
+          <Text style={styles.sub} selectable>{[b.city, b.address].filter(Boolean).join(' · ')}</Text>
+          <Text style={styles.sub} selectable>Phone {b.phone}{b.whatsapp ? ` · WhatsApp ${b.whatsapp}` : ''}</Text>
+          <Text style={styles.sub} selectable>Owner {b.owner_name} · CNIC {cnic(b.owner_cnic)} · {b.owner_email}</Text>
+          <Text style={styles.sub}>Registered {new Date(b.created_at).toLocaleString()} · {b.profiles_total} profiles added so far</Text>
+          <Text style={styles.sub}>Before approving: call the office number and check the bureau is real.</Text>
+          <Row>
+            <Button title="Approve" onPress={() => setStatus(b, 'active')} disabled={busy} />
+            <Button title="Reject" variant="ghost" onPress={() => setStatus(b, 'rejected')} disabled={busy} />
+          </Row>
+        </Panel>
+      ))}
+
       <Panel>
-        <Text style={styles.h2}>Add a bureau</Text>
-        <Text style={styles.sub}>The owner must sign up on zaujyn.com first with this email (and must not have their own member profile on that login).</Text>
+        <Text style={styles.h2}>Add a bureau yourself (goes live at once)</Text>
+        <Text style={styles.sub}>For bureaus you sign up in person. The owner must sign up on zaujyn.com first with this email (and must not have their own member profile on that login).</Text>
         <Field label="Bureau name" required value={f.name} onChangeText={set('name')} maxLength={120} />
         <Row>
           <View style={styles.half}><Field label="City" value={f.city} onChangeText={set('city')} maxLength={60} /></View>
@@ -68,18 +89,18 @@ export default function Bureaus() {
 
       <Text style={styles.h2}>All bureaus</Text>
       <View style={{ gap: space(2) }}>
-        {rows.map((b) => (
+        {others.map((b) => (
           <View key={b.bureau_id} style={[styles.row, b.status !== 'active' && { opacity: 0.6 }]}>
             <View style={{ flex: 1, minWidth: 220, gap: 2 }}>
               <Text style={styles.name}>{b.name}</Text>
-              <Text style={styles.sub} selectable>{[b.code, b.city, b.phone, b.owner_email].filter(Boolean).join(' · ')}</Text>
+              <Text style={styles.sub} selectable>{[b.code, b.city, b.phone, b.owner_name, b.owner_email].filter(Boolean).join(' · ')}</Text>
               <Text style={styles.sub}>{b.profiles_active} live / {b.profiles_total} profiles · {b.logins} login{b.logins === 1 ? '' : 's'}</Text>
             </View>
             <Row>
               {b.is_platform && <Tag label="Zaujyn office" tone="gold" />}
-              <Tag label={b.status} tone={b.status === 'active' ? 'green' : 'red'} />
+              <Tag label={b.status} tone={b.status === 'active' ? 'green' : b.status === 'rejected' ? 'grey' : 'red'} />
             </Row>
-            {!b.is_platform && (b.status === 'active'
+            {!b.is_platform && b.status !== 'rejected' && (b.status === 'active'
               ? <Button title="Suspend" variant="ghost" disabled={busy} onPress={() => setStatus(b, 'suspended')} />
               : <Button title="Re-activate" variant="ghost" disabled={busy} onPress={() => setStatus(b, 'active')} />)}
           </View>

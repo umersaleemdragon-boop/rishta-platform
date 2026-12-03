@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BureauList } from '../../../components/BureauList';
 import { TopBar } from '../../../components/TopBar';
-import { Button, Screen } from '../../../components/ui';
+import { Banner, Button, Screen } from '../../../components/ui';
 import { useTr } from '../../../lib/i18n';
 import { useSession } from '../../../lib/session';
 import { colors, radius, space } from '../../../lib/theme';
@@ -23,6 +23,10 @@ export default function BureauMine() {
           {tr(`${bureau.profiles_total} profiles · ${bureau.profiles_active} live`, `${bureau.profiles_total} پروفائل · ${bureau.profiles_active} فعال`)}
         </Text>
       </View>
+      {bureau.status === 'pending' && (
+        <Banner>{tr('Thank you for registering. Zaujyn will check your bureau (usually within 1–2 working days) and may call your office. Meanwhile you can add your clients and send them links. Other bureaus\' profiles and contact with members open after approval.',
+          'رجسٹریشن کا شکریہ۔ زوجین آپ کے بیورو کی جانچ کرے گا (عموماً 1–2 کاروباری دن) اور آپ کے دفتر فون کر سکتا ہے۔ تب تک آپ اپنے کلائنٹس شامل کر سکتے ہیں اور انہیں لنک بھیج سکتے ہیں۔ دوسرے بیوروز کے پروفائل اور ممبرز سے رابطہ منظوری کے بعد کھلیں گے۔')}</Banner>
+      )}
       <Button title={tr('+ Add profile', '+ پروفائل شامل کریں')} onPress={() => router.push('/bureau-add')} />
       <BureauList scope="mine" />
     </Screen>

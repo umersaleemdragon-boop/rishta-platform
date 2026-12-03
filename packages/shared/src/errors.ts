@@ -28,6 +28,8 @@ export const ERROR_MESSAGES: Record<string, { en: string; ur: string }> = {
   invite_invalid: { en: 'This link is not valid any more. Ask your bureau for a new link.', ur: 'یہ لنک اب درست نہیں۔ اپنے بیورو سے نیا لنک لیں۔' },
   already_in_bureau: { en: 'This login is already part of a bureau.', ur: 'یہ لاگ اِن پہلے سے کسی بیورو میں شامل ہے۔' },
   account_not_found: { en: 'No Zaujyn account has this email. Ask them to sign up first.', ur: 'اس ای میل کا کوئی اکاؤنٹ نہیں۔ پہلے سائن اپ کروائیں۔' },
+  bureau_pending: { en: 'Your bureau is waiting for Zaujyn approval. You can add your own clients meanwhile.', ur: 'آپ کا بیورو زوجین کی منظوری کا منتظر ہے۔ تب تک آپ اپنے کلائنٹس شامل کر سکتے ہیں۔' },
+  has_member_profile: { en: 'This login already has a member profile. Please register the bureau with a different email.', ur: 'اس لاگ اِن پر ممبر پروفائل موجود ہے۔ بیورو کسی اور ای میل سے رجسٹر کریں۔' },
   cannot_change_self: { en: 'You cannot remove yourself.', ur: 'آپ خود کو نہیں ہٹا سکتے۔' },
   invalid_invite: { en: 'This code is not valid, already used, or expired.', ur: 'یہ کوڈ درست نہیں، استعمال ہو چکا ہے یا ختم ہو گیا ہے۔' },
   too_many_invites: { en: 'You already have 5 unused codes. Cancel one first.', ur: 'آپ کے پاس پہلے ہی 5 غیر استعمال شدہ کوڈ ہیں۔' },

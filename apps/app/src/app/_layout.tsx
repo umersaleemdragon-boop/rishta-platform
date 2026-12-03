@@ -23,6 +23,7 @@ function RootNavigator() {
       <Stack.Screen name="reset-password" />
       {/* a bureau's one-time client link; works signed-in or not */}
       <Stack.Screen name="join/[code]" />
+      <Stack.Screen name="bureau-signup" />
     </Stack>
   );
 }

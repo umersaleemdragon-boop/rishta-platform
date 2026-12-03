@@ -11,3 +11,4 @@ supabase/.temp
 
 # research working notes (not published)
 research_notes/
+.wrangler/

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { BureauFee } from '../../components/BureauFee';
 import { TopBar } from '../../components/TopBar';
 import { Banner, Button, Card, Field, H1, H2, Loading, P, Row, Screen } from '../../components/ui';
 import { useI18n, useTr } from '../../lib/i18n';
@@ -60,6 +61,7 @@ export default function BureauRegister() {
         <>
           <P muted>{tr('Zaujyn checks every bureau before other bureaus and members can see it. We may call your office.',
             'دوسرے بیورو اور ممبرز کو دکھانے سے پہلے زوجین ہر بیورو کی جانچ کرتا ہے۔ ہم آپ کے دفتر فون کر سکتے ہیں۔')}</P>
+          <BureauFee />
           {error && <Banner kind="error">{error}</Banner>}
           <Card>
             <H2>{tr('Bureau', 'بیورو')}</H2>

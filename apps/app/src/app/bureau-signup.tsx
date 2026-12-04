@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { BureauFee } from '../components/BureauFee';
 import { Icon, type IconName } from '../components/kit';
 import { TopBar } from '../components/TopBar';
 import { Button, Card, H1, Loading, P, Screen } from '../components/ui';
@@ -34,7 +35,8 @@ export default function BureauSignup() {
     <Screen>
       <TopBar />
       <H1>{tr('Register your marriage bureau', 'اپنا میرج بیورو رجسٹر کریں')}</H1>
-      <P muted>{tr('Free during the pilot. Zaujyn checks every bureau before it goes live.', 'پائلٹ کے دوران مفت۔ زوجین ہر بیورو کو فعال کرنے سے پہلے جانچتا ہے۔')}</P>
+      <P muted>{tr('Zaujyn checks every bureau before it goes live.', 'زوجین ہر بیورو کو فعال کرنے سے پہلے جانچتا ہے۔')}</P>
+      <BureauFee />
       <Card>
         {points.map(([icon, en, ur]) => (
           <View key={icon} style={styles.point}>

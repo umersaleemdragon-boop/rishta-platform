@@ -71,6 +71,7 @@ export default function AdminMember() {
         <Text style={{ fontSize: 17, fontWeight: '800', color: colors.primary }}>Status & verification</Text>
         <KV k="Source" v={p.source === 'bureau_offline' ? `Bureau client${p.legacy_ref ? ` (${p.legacy_ref})` : ''}` : 'Registered in app'} />
         <Row>
+          {(isVerifier || isMatchmaker) && p.status === 'deleted' && <Button title="Restore (as draft)" variant="secondary" onPress={() => run('admin_set_profile_status', { p_profile: id, p_status: 'draft', p_reason: 'Restored by staff' }, 'Restored as draft')} />}
           {(isVerifier || isMatchmaker) && p.status !== 'active' && <Button title="Activate" onPress={() => run('admin_set_profile_status', { p_profile: id, p_status: 'active', p_reason: null }, 'Activated')} />}
           {(isVerifier || isMatchmaker) && p.status === 'active' && <Button title="Pause (hide)" variant="secondary" onPress={() => run('admin_set_profile_status', { p_profile: id, p_status: 'paused', p_reason: 'Paused by staff' }, 'Paused')} />}
           {(isVerifier || isMatchmaker) && p.status !== 'suspended' && <Button title="Suspend" variant="danger" onPress={() => run('admin_set_profile_status', { p_profile: id, p_status: 'suspended', p_reason: 'Suspended by staff' }, 'Suspended')} />}

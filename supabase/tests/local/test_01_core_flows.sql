@@ -884,6 +884,27 @@ begin
   assert exists (select 1 from public.notifications where user_id = c1 and type = 'bureau_client_joined'), 'bureau told client joined';
   perform public.bureau_revoke_invite((select id from public.bureau_invites where code = v_code));
   assert (public.bureau_invite_info(v_code) ->> 'reason') = 'revoked', 'used link can be cancelled';
+  -- bureau pauses / deletes its profiles; client with a login is told
+  perform test.throws(format('select public.bureau_set_profile_status(%L, ''pause'')', v_client), 'invalid_status_change');
+  perform test.throws(format('select public.bureau_set_profile_status(%L, ''delete'')', test.id('sara')), 'not_found');
+  if (select bureau_id = v_a and status = 'active' from public.profiles where id = v_ay) then
+    perform public.bureau_set_profile_status(v_ay, 'pause');
+    perform test.login(c2);
+    assert not exists (select 1 from public.bureau_browse('others') where profile_id = v_ay), 'paused hidden from other bureaus';
+    perform test.login(c1);
+    perform public.bureau_set_profile_status(v_ay, 'unpause');
+    assert (select status from public.profiles where id = v_ay) = 'active', 'unpaused';
+  else
+    raise exception 'test setup: v_ay not an active profile of bureau A';
+  end if;
+  perform public.bureau_set_profile_status(v_shared, 'delete');
+  assert not exists (select 1 from public.bureau_browse('mine') where profile_id = v_shared), 'deleted profile gone from bureau list';
+  perform test.throws(format('select public.bureau_set_profile_status(%L, ''delete'')', v_shared), 'not_found');
+  perform test.login(test.id('u_sara'));
+  assert exists (select 1 from public.notifications where user_id = test.id('u_sara') and type = 'profile_removed_by_bureau'
+                 and data ->> 'bureau_name' = 'Rishta House'), 'client told profile removed';
+  perform test.throws(format('select public.bureau_set_profile_status(%L, ''delete'')', v_client), 'not_authorized');
+  perform test.login(c1);
   v := public.bureau_create_invite(null);
   perform public.bureau_revoke_invite((v ->> 'id')::uuid);
   assert (public.bureau_invite_info(v ->> 'code') ->> 'reason') = 'revoked', 'revoked link';

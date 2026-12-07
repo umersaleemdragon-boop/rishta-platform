@@ -24,8 +24,8 @@ export default function Members() {
   const load = useCallback(async () => {
     const cols = 'id,public_code,first_name,gender,date_of_birth,city,status,source,verification_level,listing_consent,managed_by'
       + (isOwner ? ',owner:app_users!owner_user_id(email,phone)' : '');
-    let query = supabase.from('profiles').select(cols)
-      .neq('status', 'deleted').order('created_at', { ascending: false }).limit(200);
+    let query = supabase.from('profiles').select(cols).order('created_at', { ascending: false }).limit(200);
+    if (status !== 'deleted') query = query.neq('status', 'deleted');
     const term = q.trim().replace(/[,%()]/g, '');
     if (term && isOwner && /[@]|^\+?\d{6,}$/.test(term)) {
       // owner: search by login email or phone
@@ -47,7 +47,7 @@ export default function Members() {
       <PageTitle title="All members" sub={isOwner ? 'Search by name, profile code, city, login email or phone' : 'Search by name, profile code or city'} />
       <Field label="Search" value={q} onChangeText={setQ} placeholder={isOwner ? 'e.g. Ayesha, ZJ-10234, lahore, ali@gmail.com' : 'e.g. Ayesha, ZJ-10234, lahore'} onSubmitEditing={load} autoCapitalize="none" />
       <Row>
-        <ChipSelect label="Status" value={status} onChange={setStatus} options={['pending_review', 'active', 'paused', 'matched', 'suspended', 'draft'].map((v) => ({ value: v, label: v.replace('_', ' ') }))} />
+        <ChipSelect label="Status" value={status} onChange={setStatus} options={['pending_review', 'active', 'paused', 'matched', 'suspended', 'draft', 'deleted'].map((v) => ({ value: v, label: v.replace('_', ' ') }))} />
         <ChipSelect label="Gender" value={gender} onChange={setGender} options={[{ value: 'female', label: 'Female' }, { value: 'male', label: 'Male' }]} />
         <ChipSelect label="Source" value={source} onChange={setSource} options={[{ value: 'self_registered', label: 'App' }, { value: 'bureau_offline', label: 'Bureau / WhatsApp' }]} />
       </Row>

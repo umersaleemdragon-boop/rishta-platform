@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { DisplayPhoto } from '../../../components/DisplayPhoto';
+import { RemovedByBureauNotice } from '../../../components/RemovedByBureauNotice';
 import { EmptyState, Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
 import { Banner, Button, Field, H1, MultiChipSelect, P, Row, Screen, YesNo } from '../../../components/ui';
@@ -94,6 +95,7 @@ export default function Matches() {
       <Screen>
         <TopBar />
         <H1>{t('yourMatches')}</H1>
+        {!active && <RemovedByBureauNotice />}
         <EmptyState icon="person-add-outline" text={t('needProfile')} action={
           <Button title={active ? t('continueProfile') : t('createProfile')}
             onPress={() => router.push(active ? `/profile/${active.id}/edit` : '/profile/new')} />} />

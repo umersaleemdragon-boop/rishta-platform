@@ -34,6 +34,8 @@ export default function BureauProfile() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [sureDelete, setSureDelete] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
 
   useFocusEffect(useCallback(() => {
     supabase.rpc('bureau_profile_detail', { p_target: id }).then(async ({ data, error: err }) => {
@@ -57,6 +59,19 @@ export default function BureauProfile() {
     setBusy(false);
     if (err) { setError(friendlyError(err, lang)); return; }
     setSent(true);
+  }
+
+  async function setStatus(action: 'pause' | 'unpause' | 'delete') {
+    if (action === 'delete' && !sureDelete) { setSureDelete(true); return; }
+    setBusy(true); setError(null); setInfo(null);
+    const { error: err } = await supabase.rpc('bureau_set_profile_status', { p_profile: id, p_action: action });
+    setBusy(false); setSureDelete(false);
+    if (err) { setError(friendlyError(err, lang)); return; }
+    if (action === 'delete') { router.replace('/bureau'); return; }
+    setD((x) => (x ? { ...x, status: action === 'pause' ? 'paused' : 'active' } : x));
+    setInfo(action === 'pause'
+      ? tr('Paused. Other bureaus and members no longer see this profile.', 'روک دیا گیا۔ اب دوسرے بیورو اور ممبرز یہ پروفائل نہیں دیکھیں گے۔')
+      : tr('Live again. Other bureaus and members can see this profile.', 'دوبارہ فعال۔ دوسرے بیورو اور ممبرز یہ پروفائل دیکھ سکتے ہیں۔'));
   }
 
   if (!d) return <Screen><TopBar back />{error ? <Banner kind="error">{error}</Banner> : <ActivityIndicator color={colors.primary} />}</Screen>;
@@ -145,11 +160,45 @@ export default function BureauProfile() {
       )}
 
       {s('about') && <Card><H2>{t('aboutFamily')}</H2><P>{s('about')}</P>{s('family_about') && <P muted>{s('family_about')}</P>}</Card>}
-      <Card>
-        {rows.map(([k, v]) => (
-          <View key={k} style={styles.kv}><Text style={styles.k}>{k}</Text><Text style={styles.v}>{v}</Text></View>
-        ))}
-      </Card>
+      {rows.length > 0 && (
+        <Card>
+          {rows.map(([k, v]) => (
+            <View key={k} style={styles.kv}><Text style={styles.k}>{k}</Text><Text style={styles.v}>{v}</Text></View>
+          ))}
+        </Card>
+      )}
+      {d.is_mine && (
+        <Card>
+          <H2>{tr('Manage this profile', 'اس پروفائل کا انتظام')}</H2>
+          {info && <Banner kind="success">{info}</Banner>}
+          {d.status === 'active' && (
+            <>
+              <P muted>{tr('Pause hides the profile from other bureaus and members, for example while the family is busy with a rishta. You can make it live again any time.',
+                'روکنے سے پروفائل دوسرے بیوروز اور ممبرز سے چھپ جاتا ہے، مثلاً جب گھر والے کسی رشتے میں مصروف ہوں۔ آپ جب چاہیں دوبارہ فعال کر سکتے ہیں۔')}</P>
+              <Button title={tr('Pause (hide) profile', 'پروفائل روکیں (چھپائیں)')} variant="secondary" onPress={() => setStatus('pause')} loading={busy && !sureDelete} />
+            </>
+          )}
+          {d.status === 'paused' && (
+            <Button title={tr('Make live again', 'دوبارہ فعال کریں')} variant="secondary" onPress={() => setStatus('unpause')} loading={busy && !sureDelete} />
+          )}
+          {sureDelete && (
+            <Banner kind="error">{d.client_has_login
+              ? tr(`Delete ${d.first_name}'s profile? It disappears from your bureau and from Zaujyn. ${d.first_name} filled it in with their own login and will be told your bureau removed it. Press Delete again to confirm.`,
+                  `${d.first_name} کا پروفائل حذف کریں؟ یہ آپ کے بیورو اور زوجین سے ہٹ جائے گا۔ ${d.first_name} نے اپنے لاگ اِن سے بھرا تھا، انہیں بتایا جائے گا کہ آپ کے بیورو نے اسے ہٹا دیا۔ تصدیق کے لیے دوبارہ حذف دبائیں۔`)
+              : tr(`Delete ${d.first_name}'s profile? It disappears from your bureau and from Zaujyn. Press Delete again to confirm.`,
+                  `${d.first_name} کا پروفائل حذف کریں؟ یہ آپ کے بیورو اور زوجین سے ہٹ جائے گا۔ تصدیق کے لیے دوبارہ حذف دبائیں۔`)}</Banner>
+          )}
+          <Row>
+            <View style={{ flex: 1 }}>
+              <Button title={sureDelete ? tr('Delete', 'حذف کریں') : tr('Delete profile', 'پروفائل حذف کریں')} variant={sureDelete ? 'danger' : 'ghost'}
+                onPress={() => setStatus('delete')} loading={busy && sureDelete} testID="bureau-delete-profile" />
+            </View>
+            {sureDelete && <View style={{ flex: 1 }}><Button title={tr('Keep it', 'رہنے دیں')} variant="secondary" onPress={() => setSureDelete(false)} /></View>}
+          </Row>
+          <P muted>{tr('Deleted by mistake? Contact Zaujyn: we can bring it back.', 'غلطی سے حذف ہو گیا؟ زوجین سے رابطہ کریں، ہم واپس لا سکتے ہیں۔')}</P>
+        </Card>
+      )}
+
       {lf && (
         <Card>
           <H2>{t('lookingFor')}</H2>

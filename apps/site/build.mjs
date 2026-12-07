@@ -141,6 +141,17 @@ const fill = (html) => html
   .replace(/\{\{wa\}\}/g, WA)
   .replace(/\{\{updated\}\}/g, UPDATED);
 
+// If the app cannot start (browser too old, script blocked), say so instead of a dead page.
+// Plain ES5 so it runs on any browser.
+const BOOT_GUARD = `<script>(function(){var errs=[],shown=false;
+function show(){if(shown)return;var r=document.getElementById('root');if(r&&r.children.length)return;shown=true;
+var d=document.createElement('div');d.setAttribute('style','position:fixed;left:0;right:0;top:0;bottom:0;z-index:99999;background:#F7F5F0;color:#1C1C1C;font:16px/1.5 Arial,sans-serif;padding:24px;overflow:auto');
+d.innerHTML='<div style="max-width:520px;margin:40px auto"><h2 style="color:#1F3A5F;margin:0 0 10px">Zaujyn could not open in this browser</h2><p>Please open <b>zaujyn.com</b> in <b>Google Chrome</b>, and update Chrome from the Play Store.</p><p dir="rtl" style="font-size:18px">زوجین اس براؤزر میں نہیں کھل سکا۔ براہِ کرم zaujyn.com کو گوگل کروم میں کھولیں اور پلے اسٹور سے کروم اپڈیٹ کریں۔</p><p><a href="/check" style="color:#1F3A5F;font-weight:bold">Check this phone</a> &middot; <a href="/" style="color:#1F3A5F">Home</a></p><p style="font-size:12px;color:#5F6368;word-break:break-all"></p></div>';
+d.getElementsByTagName('p')[3].appendChild(document.createTextNode(errs.slice(0,3).join(' | ')+' | '+navigator.userAgent));
+document.body.appendChild(d);}
+window.addEventListener('error',function(e){var m=(e&&e.message)||(e&&e.target&&e.target.src?'could not load '+e.target.src.split('/').pop():'');if(m)errs.push(m);if(/SyntaxError|Unexpected/.test(m))setTimeout(show,1500);},true);
+setTimeout(show,25000);})();</script>`;
+
 // 1. the app shell moves aside; "/" becomes the public home page
 const shell = join(out, 'index.html');
 if (existsSync(shell) && readFileSync(shell, 'utf8').includes('_expo')) renameSync(shell, join(out, 'app.html'));
@@ -149,7 +160,7 @@ if (!existsSync(join(out, 'app.html'))) { console.error('app.html missing: run e
 const appHtml = readFileSync(join(out, 'app.html'), 'utf8');
 if (!appHtml.includes('noindex')) {
   writeFileSync(join(out, 'app.html'), appHtml
-    .replace('<head>', '<head><meta name="robots" content="noindex">')
+    .replace('<head>', '<head><meta name="robots" content="noindex">' + BOOT_GUARD)
     .replace(/<link rel="icon"[^>]*>/, ICON_LINKS.replace(/\n/g, '')));
 }
 
@@ -171,7 +182,7 @@ for (const f of readdirSync(join(here, 'pages')).filter((x) => x.endsWith('.html
 // 3. static files
 for (const f of readdirSync(join(here, 'static'))) {
   const src = join(here, 'static', f);
-  if (f === 'site.js') {
+  if (f === 'site.js' || f === 'check.html') {
     writeFileSync(join(out, f), readFileSync(src, 'utf8').replace('__SUPABASE_URL__', SUPABASE_URL).replace('__SUPABASE_KEY__', SUPABASE_KEY));
   } else copyFileSync(src, join(out, f));
 }

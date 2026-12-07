@@ -782,7 +782,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000c3', 'client@example.com',  '{"full_name":"Client"}'),
   ('00000000-0000-0000-0000-0000000000c4', 'staff.a@bureau.test', '{"full_name":"Bureau A Staff"}');
 do $$
-declare v_a uuid; v_b uuid; v_ay uuid; v_bi uuid; v_int uuid; v_conv uuid; v jsonb; v_code text; v_client uuid; n int;
+declare v_a uuid; v_b uuid; v_ay uuid; v_bi uuid; v_int uuid; v_conv uuid; v jsonb; v_code text; v_client uuid; v_shared uuid; n int;
   c1 uuid := '00000000-0000-0000-0000-0000000000c1'; c2 uuid := '00000000-0000-0000-0000-0000000000c2';
   c3 uuid := '00000000-0000-0000-0000-0000000000c3'; c4 uuid := '00000000-0000-0000-0000-0000000000c4';
 begin
@@ -863,8 +863,15 @@ begin
   assert (public.bureau_invite_info(lower(substr(v_code,1,4)) || '-' || substr(v_code,5)) ->> 'valid')::boolean, 'code accepted with dashes / lower case';
   assert (public.bureau_invite_info('ZZZZZZZZZZZZ') ->> 'valid')::boolean = false, 'unknown code rejected';
   v_client := public.bureau_invite_create_profile(v_code, 'Usman', 'male', '1992-02-02', 'never_married', 0::smallint, 175::smallint);
-  perform test.throws(format('select public.bureau_invite_create_profile(%L, ''Usman2'', ''male'', ''1992-02-02'', ''never_married'', 0::smallint, 175::smallint)', v_code), 'invite_invalid');
   assert (select bureau_id from public.profiles where id = v_client) = v_a, 'client profile under the bureau';
+  -- the same link can be shared: a second person gets their own separate profile
+  perform test.login(test.id('u_sara'));
+  v_shared := public.bureau_invite_create_profile(v_code, 'Hina', 'female', '1996-03-03', 'never_married', 0::smallint, 160::smallint);
+  assert v_shared <> v_client, 'separate profile for the second person';
+  assert (select bureau_id = v_a and owner_user_id = test.id('u_sara') from public.profiles where id = v_shared), 'second profile is theirs, under the bureau';
+  perform test.logout();
+  assert (select use_count from public.bureau_invites where code = v_code) = 2, 'link used twice';
+  perform test.login(c3);
   assert (select listing_consent from public.profiles where id = v_client), 'client consent recorded';
   update public.profiles set about = 'I am a doctor' where id = v_client;
   assert (select about from public.profiles where id = v_client) = 'I am a doctor', 'client edits own details';
@@ -875,6 +882,8 @@ begin
   perform test.login(c1);
   assert (select client_has_login and phone = '03117778888' from public.bureau_browse('mine') where profile_id = v_client), 'bureau sees client + number';
   assert exists (select 1 from public.notifications where user_id = c1 and type = 'bureau_client_joined'), 'bureau told client joined';
+  perform public.bureau_revoke_invite((select id from public.bureau_invites where code = v_code));
+  assert (public.bureau_invite_info(v_code) ->> 'reason') = 'revoked', 'used link can be cancelled';
   v := public.bureau_create_invite(null);
   perform public.bureau_revoke_invite((v ->> 'id')::uuid);
   assert (public.bureau_invite_info(v ->> 'code') ->> 'reason') = 'revoked', 'revoked link';

@@ -11,7 +11,7 @@ import { colors, radius, space } from '../../lib/theme';
 
 // zaujyn.com/join/CODE — a bureau's one-time "Add member" link.
 // The code is kept on this device through sign-up, then the profile form opens
-// in "bureau client" mode (the database checks the code again and uses it once).
+// in "bureau client" mode (the database checks the code again; one link can be used by many clients).
 export default function Join() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const { session } = useAuth();

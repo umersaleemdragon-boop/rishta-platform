@@ -11,7 +11,7 @@ import { supabase } from '../../../lib/supabase';
 import { colors, space } from '../../../lib/theme';
 
 type Member = { user_id: string; full_name: string | null; email: string | null; role: string; is_active: boolean };
-type Invite = { id: string; code: string; note: string | null; expires_at: string; used_at: string | null; revoked_at: string | null; created_at: string };
+type Invite = { id: string; code: string; note: string | null; expires_at: string; used_at: string | null; use_count: number; revoked_at: string | null; created_at: string };
 
 export default function BureauSettings() {
   const { lang } = useI18n();
@@ -33,7 +33,7 @@ export default function BureauSettings() {
   const load = useCallback(async () => {
     const [tm, inv] = await Promise.all([
       supabase.rpc('bureau_team'),
-      supabase.from('bureau_invites').select('id,code,note,expires_at,used_at,revoked_at,created_at').order('created_at', { ascending: false }).limit(50),
+      supabase.from('bureau_invites').select('id,code,note,expires_at,used_at,use_count,revoked_at,created_at').order('created_at', { ascending: false }).limit(50),
     ]);
     setTeam((tm.data ?? []) as Member[]);
     setInvites((inv.data ?? []) as Invite[]);
@@ -52,8 +52,9 @@ export default function BureauSettings() {
   const save = () => run('bureau_update', { p_name: form.name, p_city: form.city, p_phone: form.phone, p_whatsapp: form.whatsapp,
     p_address: form.address, p_share_numbers: form.share }, tr('Saved.', 'محفوظ ہو گیا۔'));
 
-  const linkState = (i: Invite) => i.used_at ? tr('Used', 'استعمال ہو گیا') : i.revoked_at ? tr('Cancelled', 'منسوخ')
+  const linkState = (i: Invite) => i.revoked_at ? tr('Cancelled', 'منسوخ')
     : new Date(i.expires_at) <= new Date() ? tr('Expired', 'ختم') : null;
+  const usedText = (i: Invite) => (i.use_count > 0 ? tr(`${i.use_count} profile${i.use_count === 1 ? '' : 's'} made`, `${i.use_count} پروفائل بنے`) : null);
 
   if (!bureau) return null;
   return (
@@ -80,7 +81,7 @@ export default function BureauSettings() {
 
       <Card>
         <H2>{tr('Client links', 'کلائنٹ لنکس')}</H2>
-        <P muted>{tr('Each link works once, for 7 days. The profile made with it belongs to your bureau.', 'ہر لنک ایک بار، 7 دن کے لیے چلتا ہے۔ اس سے بننے والا پروفائل آپ کے بیورو کا ہوتا ہے۔')}</P>
+        <P muted>{tr('A link works for 7 days and can be sent to many clients. Each person who uses it gets their own profile under your bureau.', 'لنک 7 دن چلتا ہے اور کئی کلائنٹس کو بھیجا جا سکتا ہے۔ جو بھی اسے استعمال کرے، اس کا الگ پروفائل آپ کے بیورو میں بنتا ہے۔')}</P>
         {invites.length === 0 && <P muted>{tr('No links yet. Use “Add profile” to send one.', 'ابھی کوئی لنک نہیں۔ “پروفائل شامل کریں” سے بھیجیں۔')}</P>}
         {invites.map((i) => {
           const state = linkState(i);
@@ -88,9 +89,9 @@ export default function BureauSettings() {
             <View key={i.id} style={styles.line}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.code} selectable>{i.code}</Text>
-                <Text style={styles.sub}>{[i.note, new Date(i.created_at).toLocaleDateString()].filter(Boolean).join(' · ')}</Text>
+                <Text style={styles.sub}>{[i.note, new Date(i.created_at).toLocaleDateString(), usedText(i)].filter(Boolean).join(' · ')}</Text>
               </View>
-              {state ? <Tag label={state} tone={i.used_at ? 'green' : 'grey'} />
+              {state ? <Tag label={state} tone="grey" />
                 : <Button title={tr('Cancel link', 'لنک منسوخ')} variant="ghost" disabled={busy}
                     onPress={() => run('bureau_revoke_invite', { p_invite: i.id }, tr('Link cancelled.', 'لنک منسوخ ہو گیا۔'))} />}
             </View>

@@ -54,8 +54,8 @@ export default function BureauAdd() {
   }
 
   const url = link ? joinUrl(link.code) : '';
-  const waText = tr(`Assalam o Alaikum. Please create your rishta profile with ${bureau?.name ?? 'our bureau'} on Zaujyn using this link (works once): ${url}`,
-    `السلام علیکم۔ براہِ کرم اس لنک سے ${bureau?.name ?? 'ہمارے بیورو'} کے ساتھ زوجین پر اپنا رشتہ پروفائل بنائیں (ایک بار چلے گا): ${url}`);
+  const waText = tr(`Assalam o Alaikum. Please create your rishta profile with ${bureau?.name ?? 'our bureau'} on Zaujyn using this link: ${url}`,
+    `السلام علیکم۔ براہِ کرم اس لنک سے ${bureau?.name ?? 'ہمارے بیورو'} کے ساتھ زوجین پر اپنا رشتہ پروفائل بنائیں: ${url}`);
 
   async function copy() {
     try {
@@ -71,8 +71,8 @@ export default function BureauAdd() {
 
       <Card>
         <H2>{tr('Send a link to the client', 'کلائنٹ کو لنک بھیجیں')}</H2>
-        <P muted>{tr('The client opens the link, signs up and fills in their own details. The profile joins your bureau, and you see their number. The link works once, for 7 days.',
-          'کلائنٹ لنک کھولے، سائن اپ کرے اور اپنی معلومات خود بھرے۔ پروفائل آپ کے بیورو میں آ جائے گا اور آپ ان کا نمبر دیکھ سکیں گے۔ لنک ایک بار، 7 دن کے لیے چلتا ہے۔')}</P>
+        <P muted>{tr('The client opens the link, signs up and fills in their own details. The profile joins your bureau, and you see their number. You can send the same link to many clients: each person gets their own separate profile. The link works for 7 days.',
+          'کلائنٹ لنک کھولے، سائن اپ کرے اور اپنی معلومات خود بھرے۔ پروفائل آپ کے بیورو میں آ جائے گا اور آپ ان کا نمبر دیکھ سکیں گے۔ ایک ہی لنک کئی کلائنٹس کو بھیج سکتے ہیں: ہر شخص کا الگ پروفائل بنے گا۔ لنک 7 دن چلتا ہے۔')}</P>
         {!link ? (
           <>
             <Field label={tr('Note (only your bureau sees this)', 'نوٹ (صرف آپ کا بیورو دیکھے گا)')} value={note} onChangeText={setNote}

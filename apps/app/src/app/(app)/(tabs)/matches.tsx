@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { DisplayPhoto } from '../../../components/DisplayPhoto';
 import { RemovedByBureauNotice } from '../../../components/RemovedByBureauNotice';
-import { EmptyState, Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
+import { EmptyState, GenderCard, Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
 import { Banner, Button, Field, H1, MultiChipSelect, P, Row, Screen, YesNo } from '../../../components/ui';
 import { heightText, joinDot, useLabels } from '../../../lib/format';
@@ -12,7 +12,7 @@ import { useLookups } from '../../../lib/lookups';
 import { friendlyError, toInt } from '../../../lib/profile';
 import { canBrowse, useSession } from '../../../lib/session';
 import { supabase } from '../../../lib/supabase';
-import { colors, radius, space } from '../../../lib/theme';
+import { colors, oppositeGender, radius, space, themeFor } from '../../../lib/theme';
 
 type Card = {
   profile_id: string; public_code: string; first_name: string | null; age: number; height_cm: number | null; city: string | null;
@@ -151,10 +151,12 @@ export default function Matches() {
       {items.map((c) => {
         const title = c.first_name ? `${c.first_name}, ${c.age}` : `${c.public_code} · ${c.age}`;
         const work = joinDot(c.degree_title || enumLabel('education_level', c.education_level), c.profession);
+        const g = oppositeGender(active.gender);
+        const th = themeFor(g);
         return (
-          <View key={c.profile_id} style={styles.card}>
+          <GenderCard key={c.profile_id} gender={g}>
             <Row style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
-              <DisplayPhoto owner={c.profile_id} viewer={active.id} name={c.first_name ?? c.public_code.slice(-1)} size={60}
+              <DisplayPhoto owner={c.profile_id} viewer={active.id} name={c.first_name ?? c.public_code.slice(-1)} size={60} gender={g}
                 show={seesPhotos && c.has_display_photo} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Row style={{ justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'nowrap' }}>
@@ -169,17 +171,17 @@ export default function Matches() {
             {c.is_premium && <Tag label="Premium" tone="gold" icon="diamond-outline" />}
             <Row>
               <View style={{ flex: 1 }}>
-                <Button title={t('viewProfile2')} variant="secondary"
+                <Button title={t('viewProfile2')} variant="secondary" color={th?.accent}
                   onPress={() => (c.is_limited_preview ? router.push('/upgrade') : router.push(`/member/${c.profile_id}`))} />
               </View>
               <View style={{ flex: 1 }}>
                 {c.interest_status
                   ? <View style={styles.sentBox}><Text style={styles.sentText}>{t(`status_i_${c.interest_status}` as never)}</Text></View>
-                  : <Button title={t('sendInterest')} loading={sending === c.profile_id}
+                  : <Button title={t('sendInterest')} loading={sending === c.profile_id} color={th?.button}
                       onPress={() => (c.is_limited_preview ? router.push('/upgrade') : sendInterest(c))} />}
               </View>
             </Row>
-          </View>
+          </GenderCard>
         );
       })}
       {more && <Button title="…" variant="ghost" onPress={() => load(items.length)} />}
@@ -217,7 +219,6 @@ const styles = StyleSheet.create({
   suggestFrom: { color: '#C9D3E0', fontSize: 13 },
   upsell: { backgroundColor: '#FBF3DC', borderColor: '#EBD9A6', borderWidth: 1, borderRadius: radius.lg, padding: space(4), gap: space(3) },
   upsellText: { color: '#5E470B', fontSize: 14, lineHeight: 20 },
-  card: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space(4), gap: space(3) },
   name: { flexShrink: 1, fontSize: 18, fontWeight: '700', color: colors.text },
   line: { fontSize: 14, color: '#3C4148', marginTop: 3 },
   sub: { fontSize: 13, color: colors.muted, marginTop: 2 },

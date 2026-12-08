@@ -15,6 +15,7 @@ import { JOIN_KEY, useSession } from '../lib/session';
 import { supabase } from '../lib/supabase';
 import { colors, radius, space } from '../lib/theme';
 import { WA_DRAFT_KEY } from './ParsedRishtaSummary';
+import { PhotoManager } from './PhotoManager';
 import { TopBar } from './TopBar';
 import { Banner, Button, Card, ChipSelect, Field, H1, Loading, LookupSelect, MultiChipSelect, P, Row, Screen, YesNo } from './ui';
 
@@ -461,7 +462,10 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode, 
               keyboardType="phone-pad" maxLength={20} placeholder="03XX XXXXXXX" help={t('whatsappHelp')} />
             <ChipSelect label={t('whoCanContact')} options={enumOptions('contact_policy')} value={p.contact_policy}
               onChange={(v) => set('contact_policy')(v ?? 'anyone')} required />
-            <Banner>{t('photosLater')}</Banner>
+            <Text style={styles.sectionTitle}>📷 {tr('Photos (optional)', 'تصاویر (اختیاری)')}</Text>
+            <P muted>{tr('You can add photos now or later. The first photo becomes the display picture; tap “Use as display picture” on another photo to change it. Real photos stay private.',
+              'تصاویر ابھی یا بعد میں لگا سکتے ہیں۔ پہلی تصویر ڈسپلے تصویر بنے گی؛ بدلنے کے لیے کسی اور تصویر پر “ڈسپلے تصویر بنائیں” دبائیں۔ اصل تصاویر نجی رہتی ہیں۔')}</P>
+            {id && <PhotoManager profileId={id} gender={p.gender} publicConsent={isBureauProfile} compact />}
           </>
         )}
       </Card>

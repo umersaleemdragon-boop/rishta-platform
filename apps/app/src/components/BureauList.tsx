@@ -5,8 +5,8 @@ import { joinDot, useLabels } from '../lib/format';
 import { useI18n, useTr, type TKey } from '../lib/i18n';
 import { friendlyError } from '../lib/profile';
 import { supabase } from '../lib/supabase';
-import { colors, radius, space } from '../lib/theme';
-import { Avatar, BureauTag, EmptyState, Segmented, Tag } from './kit';
+import { colors, radius, space, themeFor } from '../lib/theme';
+import { Avatar, BureauTag, EmptyState, GenderCard, Segmented, Tag } from './kit';
 import { Banner, Button, Field } from './ui';
 
 export type BureauRow = {
@@ -60,11 +60,13 @@ export function BureauList({ scope, bureauId }: { scope: 'mine' | 'others' | 'al
       {loading && <ActivityIndicator color={colors.primary} style={{ marginTop: space(4) }} />}
       {!loading && items.length === 0 && !error && <EmptyState icon="folder-open-outline" text={tr('No profiles yet.', 'ابھی کوئی پروفائل نہیں۔')} />}
       {items.map((c) => (
-        <Pressable key={c.profile_id} accessibilityRole="button" onPress={() => router.push(`/bureau-profile/${c.profile_id}`)} style={styles.card}>
+        <Pressable key={c.profile_id} accessibilityRole="button" onPress={() => router.push(`/bureau-profile/${c.profile_id}`)}
+          style={({ pressed }) => pressed && { opacity: 0.9 }}>
+          <GenderCard gender={c.gender}>
           <View style={styles.row}>
-            <Avatar name={c.first_name} size={48} />
+            <Avatar name={c.first_name} size={48} gender={c.gender} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.name} numberOfLines={1}>{c.first_name}, {c.age}</Text>
+              <Text style={[styles.name, { color: themeFor(c.gender)?.accent ?? colors.text }]} numberOfLines={1}>{c.first_name}, {c.age}</Text>
               <Text style={styles.sub} numberOfLines={2}>
                 {joinDot(c.public_code, enumLabel('gender', c.gender), lbl('city', c.city), c.profession || enumLabel('education_level', c.education_level), lbl('sect', c.sect), lbl('caste', c.caste))}
               </Text>
@@ -79,6 +81,7 @@ export function BureauList({ scope, bureauId }: { scope: 'mine' | 'others' | 'al
               ? <Tag label={c.phone} tone="navy" icon="call-outline" />
               : !c.is_mine && <Tag label={tr('Number hidden by bureau', 'نمبر بیورو کے پاس')} tone="grey" icon="lock-closed-outline" />}
           </View>
+          </GenderCard>
         </Pressable>
       ))}
       {more && <Button title={tr('Show more', 'مزید دکھائیں')} variant="ghost" onPress={() => load(items.length)} />}
@@ -87,7 +90,6 @@ export function BureauList({ scope, bureauId }: { scope: 'mine' | 'others' | 'al
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space(4), gap: space(3) },
   row: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
   name: { fontSize: 17, fontWeight: '700', color: colors.text },
   sub: { fontSize: 13, color: colors.muted, marginTop: 2 },

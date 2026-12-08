@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BureauList } from '../../../components/BureauList';
+import { BureauShareButton } from '../../../components/BureauShare';
 import { TopBar } from '../../../components/TopBar';
 import { Banner, Button, Screen } from '../../../components/ui';
 import { useTr } from '../../../lib/i18n';
@@ -22,6 +23,7 @@ export default function BureauMine() {
         <Text style={styles.sub}>
           {tr(`${bureau.profiles_total} profiles · ${bureau.profiles_active} live`, `${bureau.profiles_total} پروفائل · ${bureau.profiles_active} فعال`)}
         </Text>
+        <BureauShareButton />
       </View>
       {bureau.status === 'pending' && (
         <Banner>{tr('Thank you for registering. Zaujyn will check your bureau (usually within 1–2 working days) and may call your office. Meanwhile you can add your clients and send them links. Other bureaus\' profiles and contact with members open after approval.',

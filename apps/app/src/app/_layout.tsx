@@ -24,6 +24,8 @@ function RootNavigator() {
       {/* a bureau's one-time client link; works signed-in or not */}
       <Stack.Screen name="join/[code]" />
       <Stack.Screen name="bureau-signup" />
+      {/* a bureau's public share link: its live profiles, no login needed */}
+      <Stack.Screen name="b/[code]" />
     </Stack>
   );
 }

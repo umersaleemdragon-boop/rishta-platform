@@ -922,6 +922,49 @@ begin
   assert exists (select 1 from public.bureau_browse('mine') where profile_id = v_ay), 'staff sees bureau profiles';
   perform test.throws($q$ select public.bureau_add_member('client@example.com') $q$, 'not_authorized');
 
+  -- public share link: staff can get it, only the owner can change it; works without a login
+  v := public.bureau_share_link();
+  v_code := v ->> 'code';
+  assert v_code ~ '^[0-9a-f]{16}$' and (v ->> 'enabled')::boolean, 'share link made';
+  assert (public.bureau_share_link() ->> 'code') = v_code, 'same link next time';
+  perform test.throws($q$ select public.bureau_share_update(false) $q$, 'not_authorized');
+  perform test.logout();
+  insert into public.profile_photos (profile_id, storage_path, status, is_display)
+  values (v_ay, v_ay::text || '/dp.jpg', 'approved', true);
+  perform test.as_anon();
+  v := public.public_bureau_profiles(v_code);
+  assert (v ->> 'valid')::boolean and v #>> '{bureau,name}' = 'Rishta House', 'public link works without login';
+  assert exists (select 1 from jsonb_array_elements(v -> 'profiles') e where (e ->> 'id')::uuid = v_ay), 'live profile listed';
+  assert not exists (select 1 from jsonb_array_elements(v -> 'profiles') e
+                      where e ? 'date_of_birth' or e ? 'monthly_income_pkr' or e ? 'owner_user_id' or e ? 'last_name'), 'no private fields';
+  assert not exists (select 1 from jsonb_array_elements(v -> 'profiles') e where (e ->> 'has_photo')::boolean), 'no photo without consent';
+  assert (public.public_bureau_profiles('0000000000000000') ->> 'valid') = 'false', 'wrong code';
+  assert (public.public_bureau_profiles('bad') ->> 'valid') = 'false', 'bad code';
+  perform test.throws(format('select * from public.public_bureau_photo_paths(%L)', v_code), 'permission denied');
+  perform test.logout();
+  assert not exists (select 1 from public.public_bureau_photo_paths(v_code)), 'no photo paths without consent';
+  perform test.login(c1);
+  update public.profiles set photos_public = true where id = v_ay;
+  perform test.as_anon();
+  assert exists (select 1 from jsonb_array_elements(public.public_bureau_profiles(v_code) -> 'profiles') e
+                  where (e ->> 'id')::uuid = v_ay and (e ->> 'has_photo')::boolean), 'photo shown with consent';
+  perform test.logout();
+  assert exists (select 1 from public.public_bureau_photo_paths(v_code) where profile_id = v_ay), 'photo path for signing';
+  -- owner switches the link off, then replaces it
+  perform test.login(c1);
+  perform public.bureau_share_update(false);
+  perform test.as_anon();
+  assert (public.public_bureau_profiles(v_code) ->> 'valid') = 'false', 'link switched off';
+  perform test.login(c1);
+  v := public.bureau_share_update(true, true);
+  assert (v ->> 'code') <> v_code and (v ->> 'enabled')::boolean, 'new link';
+  perform test.as_anon();
+  assert (public.public_bureau_profiles(v_code) ->> 'valid') = 'false', 'old link stops working';
+  assert (public.public_bureau_profiles(v ->> 'code') ->> 'valid') = 'true', 'new link works';
+  perform test.throws($q$ select public.bureau_share_link() $q$, 'permission denied');
+  perform test.logout();
+  delete from public.profile_photos where profile_id = v_ay and storage_path = v_ay::text || '/dp.jpg';
+
   -- suspension cuts access
   perform test.login(test.id('admin'));
   perform public.admin_set_bureau_status(v_b, 'suspended');

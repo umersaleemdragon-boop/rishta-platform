@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { DisplayPhoto } from '../../../components/DisplayPhoto';
-import { BureauTag, Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
+import { BureauTag, GenderCard, Icon, Sheet, Tag, VerificationTags } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
 import { Banner, Button, Card, ChipSelect, Field, H2, P, Row, Screen } from '../../../components/ui';
 import { heightText, joinDot, useLabels } from '../../../lib/format';
@@ -10,7 +10,7 @@ import { ENUM_LABELS, useI18n, useTr } from '../../../lib/i18n';
 import { friendlyError } from '../../../lib/profile';
 import { useSession } from '../../../lib/session';
 import { supabase } from '../../../lib/supabase';
-import { colors, radius, space } from '../../../lib/theme';
+import { colors, oppositeGender, radius, space } from '../../../lib/theme';
 
 type Detail = {
   profile_id: string; public_code: string; first_name: string; managed_by: string; is_bureau_client: boolean; age: number;
@@ -113,8 +113,8 @@ export default function MemberProfile() {
       {error && <Banner kind="error">{error}</Banner>}
       {done && <Banner kind="success">{done}</Banner>}
 
-      <Card style={{ alignItems: 'center' }}>
-        <DisplayPhoto owner={d.profile_id} viewer={active?.id} name={d.first_name} size={96}
+      <GenderCard gender={oppositeGender(active?.gender)} style={{ alignItems: 'center' }}>
+        <DisplayPhoto owner={d.profile_id} viewer={active?.id} name={d.first_name} size={96} gender={oppositeGender(active?.gender)}
           show={!!entitlements?.can_see_display_photos && d.has_display_photo} />
         <Text style={styles.name}>{d.first_name}, {d.age}</Text>
         <P muted style={{ textAlign: 'center' }}>{joinDot(d.public_code, lbl('city', d.city), lbl('sect', d.sect), lbl('caste', d.caste), heightText(d.height_cm))}</P>
@@ -128,7 +128,7 @@ export default function MemberProfile() {
           <Icon name="lock-closed-outline" size={14} color="#3C4148" />
           <Text style={styles.privacyText}>{t('photoPrivate')}</Text>
         </View>
-      </Card>
+      </GenderCard>
 
       {d.bureau && (
         <View style={styles.verify}>

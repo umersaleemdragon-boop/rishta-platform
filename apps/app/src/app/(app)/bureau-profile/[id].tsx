@@ -1,7 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
-import { Avatar, BureauTag, Tag, VerificationTags } from '../../../components/kit';
+import { Avatar, BureauTag, GenderCard, Tag, VerificationTags } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
 import { Banner, Button, Card, ChipSelect, Field, H2, P, Row, Screen } from '../../../components/ui';
 import { heightText, joinDot, useLabels } from '../../../lib/format';
@@ -96,8 +96,8 @@ export default function BureauProfile() {
     <Screen>
       <TopBar back />
       {error && <Banner kind="error">{error}</Banner>}
-      <Card style={{ alignItems: 'center' }}>
-        <Avatar name={d.first_name} size={80} />
+      <GenderCard gender={d.gender} style={{ alignItems: 'center' }}>
+        <Avatar name={d.first_name} size={80} gender={d.gender} />
         <Text style={styles.name}>{d.first_name}{d.contact?.last_name ? ` ${d.contact.last_name}` : ''}, {d.age}</Text>
         <P muted style={{ textAlign: 'center' }}>{joinDot(d.public_code, enumLabel('gender', d.gender), heightText(d.height_cm as number | null))}</P>
         <Row style={{ justifyContent: 'center' }}>
@@ -107,7 +107,7 @@ export default function BureauProfile() {
           {d.is_mine && d.client_has_login && <Tag label={tr('Filled by client', 'کلائنٹ نے بھرا')} icon="link-outline" />}
         </Row>
         <VerificationTags level={d.verification_level} />
-      </Card>
+      </GenderCard>
 
       {d.is_mine && d.status === 'draft' && d.review_note ? <Banner kind="error">{t('reviewNote', { note: d.review_note })}</Banner> : null}
       {d.is_mine && d.status === 'draft' && (

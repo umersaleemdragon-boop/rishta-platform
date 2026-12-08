@@ -191,7 +191,7 @@ for (const f of readdirSync(join(here, 'static'))) {
 // 4. app routes -> app shell (all other paths are files or the 404 page)
 const APP = ['/sign-in', '/sign-up', '/verify', '/reset-password', '/matches', '/interests', '/chats', '/family', '/me', '/upgrade',
   '/guardian', '/admin', '/admin/*', '/member/*', '/chat/*', '/profile/*', '/account/*',
-  '/bureau-rishtas', '/bureau', '/bureau/*', '/bureau-add', '/bureau-profile/*', '/join/*', '/bureau-signup', '/bureau-register'];
+  '/bureau-rishtas', '/bureau', '/bureau/*', '/bureau-add', '/bureau-profile/*', '/join/*', '/bureau-signup', '/bureau-register', '/b/*'];
 writeFileSync(join(out, '_redirects'), APP.map((p) => `${p} /app 200`).join('\n') + '\n');
 
 // 4b. security headers for every page
@@ -240,6 +240,11 @@ const headers = `/*
 /check
   ! Content-Security-Policy
   Content-Security-Policy: ${csp([...checkHashes].join(' ') + " 'unsafe-eval'")}
+
+/b/*
+  X-Robots-Tag: noindex, nofollow
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
 `;
 for (const line of headers.split('\n')) if (line.length > 1900) throw new Error('_headers line too long for Cloudflare: ' + line.slice(0, 60));
 writeFileSync(join(out, '_headers'), headers);
@@ -268,6 +273,7 @@ Disallow: /account/
 Disallow: /bureau/
 Disallow: /bureau-profile/
 Disallow: /join/
+Disallow: /b/
 
 Sitemap: ${SITE}/sitemap.xml
 `);

@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useI18n } from '../lib/i18n';
-import { colors, radius, space } from '../lib/theme';
+import { colors, radius, shadow, space } from '../lib/theme';
 
 export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
   const inner = <View style={styles.container}>{children}</View>;
@@ -34,8 +34,9 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 type ButtonProps = {
   title: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   disabled?: boolean; loading?: boolean; testID?: string;
+  color?: string; // optional accent (e.g. pink for girls' profiles) for primary / secondary buttons
 };
-export function Button({ title, onPress, variant = 'primary', disabled, loading, testID }: ButtonProps) {
+export function Button({ title, onPress, variant = 'primary', disabled, loading, testID, color }: ButtonProps) {
   const isDisabled = disabled || loading;
   return (
     <Pressable
@@ -44,12 +45,15 @@ export function Button({ title, onPress, variant = 'primary', disabled, loading,
       accessibilityState={{ disabled: !!isDisabled, busy: !!loading }}
       onPress={isDisabled ? undefined : onPress}
       style={({ pressed }) => [
-        styles.btn, styles[`btn_${variant}`], pressed && !isDisabled && styles.btnPressed, isDisabled && styles.btnDisabled,
+        styles.btn, styles[`btn_${variant}`],
+        color && variant === 'primary' ? { backgroundColor: color } : null,
+        color && variant === 'secondary' ? { borderColor: color } : null,
+        pressed && !isDisabled && styles.btnPressed, isDisabled && styles.btnDisabled,
       ]}
     >
       {loading
-        ? <ActivityIndicator color={variant === 'primary' || variant === 'danger' ? '#fff' : colors.primary} />
-        : <Text style={[styles.btnText, styles[`btnText_${variant}`]]}>{title}</Text>}
+        ? <ActivityIndicator color={variant === 'primary' || variant === 'danger' ? '#fff' : color ?? colors.primary} />
+        : <Text style={[styles.btnText, styles[`btnText_${variant}`], color && variant !== 'primary' && variant !== 'danger' ? { color } : null]}>{title}</Text>}
     </Pressable>
   );
 }
@@ -191,7 +195,7 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted },
   rtl: { textAlign: 'right', writingDirection: 'rtl' },
   numeric: { writingDirection: 'ltr' },
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: space(4), borderWidth: 1, borderColor: colors.border, gap: space(3) },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: space(4), borderWidth: 1, borderColor: colors.border, gap: space(3), ...shadow },
   row: { flexDirection: 'row', gap: space(3), alignItems: 'flex-start', flexWrap: 'wrap' },
   btn: { minHeight: 48, borderRadius: radius.md, paddingHorizontal: space(5), alignItems: 'center', justifyContent: 'center' },
   btn_primary: { backgroundColor: colors.primary },

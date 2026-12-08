@@ -1,8 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type ComponentProps, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useI18n, type TKey } from '../lib/i18n';
-import { colors, radius, space } from '../lib/theme';
+import { colors, radius, shadow, space, themeFor } from '../lib/theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 export const Icon = ({ name, size = 20, color = colors.primary }: { name: IconName; size?: number; color?: string }) =>
@@ -11,11 +11,13 @@ export const Icon = ({ name, size = 20, color = colors.primary }: { name: IconNa
 const AVATAR_TINTS = [['#E8EEF5', colors.primary], ['#F3EDE0', '#7A5C0E'], ['#E8F3EA', colors.success]] as const;
 
 // Monogram instead of a photo: photos are private by default.
-export function Avatar({ name, size = 56, locked }: { name: string; size?: number; locked?: boolean }) {
+export function Avatar({ name, size = 56, locked, gender }: { name: string; size?: number; locked?: boolean; gender?: string | null }) {
   const letter = (name.trim()[0] ?? '?').toUpperCase();
-  const [bg, fg] = AVATAR_TINTS[letter.charCodeAt(0) % AVATAR_TINTS.length];
+  const g = themeFor(gender);
+  const [bg, fg] = g ? [g.soft, g.accent] : AVATAR_TINTS[letter.charCodeAt(0) % AVATAR_TINTS.length];
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center',
+      ...(g ? { borderWidth: 2, borderColor: g.ring } : null) }}>
       <Text style={{ color: fg, fontSize: size * 0.4, fontWeight: '800' }}>{letter}</Text>
       {locked && (
         <View style={[styles.lock, { right: -2, bottom: -2 }]} accessibilityLabel="Photos are private">
@@ -103,6 +105,16 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 
 export const tk = (k: string) => k as TKey;
 
+// A profile card tinted by gender: soft light blue for boys, soft light pink for girls.
+export function GenderCard({ gender, children, style }: { gender?: string | null; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const g = themeFor(gender);
+  return (
+    <View style={[styles.gcard, g && { backgroundColor: g.card, borderColor: g.border, borderLeftColor: g.stripe }, style]}>
+      {children}
+    </View>
+  );
+}
+
 // "Added by bureau · Name" label for bureau-managed profiles.
 export function BureauTag({ name }: { name: string }) {
   const { lang } = useI18n();
@@ -110,9 +122,11 @@ export function BureauTag({ name }: { name: string }) {
 }
 
 const styles = StyleSheet.create({
+  gcard: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, borderLeftWidth: 4, borderLeftColor: colors.border,
+    borderRadius: radius.lg, padding: space(4), gap: space(3), ...shadow },
   lock: { position: 'absolute', width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
-  tagText: { fontSize: 12, fontWeight: '600' },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, maxWidth: '100%' },
+  tagText: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   empty: { alignItems: 'center', gap: space(3), paddingVertical: space(10), paddingHorizontal: space(4) },
   emptyText: { fontSize: 15, color: colors.muted, textAlign: 'center', lineHeight: 22 },

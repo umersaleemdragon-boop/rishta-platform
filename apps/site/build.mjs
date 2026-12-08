@@ -211,11 +211,11 @@ for (const f of readdirSync(out).filter((x) => x.endsWith('.html'))) {
 const SB = new URL(SUPABASE_URL).host;
 const csp = (scriptExtra) => [
   "default-src 'self'",
-  `script-src 'self' ${scriptExtra}`.trim(),
+  `script-src 'self' https://static.cloudflareinsights.com ${scriptExtra}`.trim(),
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   `img-src 'self' data: blob: https://${SB}`,
-  `connect-src 'self' https://${SB} wss://${SB}`,
+  `connect-src 'self' https://${SB} wss://${SB} https://cloudflareinsights.com`,
   "media-src 'self' blob:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",

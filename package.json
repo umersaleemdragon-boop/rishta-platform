@@ -5,5 +5,13 @@
   "scripts": {
     "db:test:local": "bash supabase/tests/local/run.sh",
     "test:parser": "node --no-warnings apps/app/test/parseRishta.test.mjs"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1",
+      "node-forge@<1.4.4": "^1.4.4",
+      "terser@>=5.0.0 <5.51.3": "^5.51.3",
+      "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
+    }
   }
 }

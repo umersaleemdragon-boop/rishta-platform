@@ -7,6 +7,7 @@
 // - _redirects sends app addresses (/sign-in, /matches, /admin/...) to the app shell
 // - sitemap.xml, robots.txt and 404.html are generated
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, copyFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -193,15 +194,61 @@ const APP = ['/sign-in', '/sign-up', '/verify', '/reset-password', '/matches', '
   '/bureau-rishtas', '/bureau', '/bureau/*', '/bureau-add', '/bureau-profile/*', '/join/*', '/bureau-signup', '/bureau-register'];
 writeFileSync(join(out, '_redirects'), APP.map((p) => `${p} /app 200`).join('\n') + '\n');
 
-// 4b. security headers for every page (blocks clickjacking, forces HTTPS)
-writeFileSync(join(out, '_headers'), `/*
+// 4b. security headers for every page
+// Content-Security-Policy: scripts only from zaujyn.com itself (plus the exact inline scripts below,
+// allowed by their fingerprint), data only to Zaujyn's Supabase project, no framing, no plugins.
+const inlineHashes = new Set();
+const checkHashes = new Set();
+for (const f of readdirSync(out).filter((x) => x.endsWith('.html'))) {
+  const html = readFileSync(join(out, f), 'utf8');
+  for (const m of html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
+    const attrs = m[1] || '';
+    if (/\bsrc=/.test(attrs) || /application\/ld\+json/.test(attrs) || !m[2].trim()) continue;
+    const h = `'sha256-${createHash('sha256').update(m[2], 'utf8').digest('base64')}'`;
+    (f === 'check.html' ? checkHashes : inlineHashes).add(h);
+  }
+}
+const SB = new URL(SUPABASE_URL).host;
+const csp = (scriptExtra) => [
+  "default-src 'self'",
+  `script-src 'self' ${scriptExtra}`.trim(),
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  `img-src 'self' data: blob: https://${SB}`,
+  `connect-src 'self' https://${SB} wss://${SB}`,
+  "media-src 'self' blob:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "form-action 'self'",
+  'upgrade-insecure-requests',
+].join('; ');
+const headers = `/*
   X-Frame-Options: DENY
-  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
-  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: ${csp([...inlineHashes].join(' '))}
+  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=()
-`);
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), browsing-topics=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-site
+  X-Permitted-Cross-Domain-Policies: none
+
+/check
+  ! Content-Security-Policy
+  Content-Security-Policy: ${csp([...checkHashes].join(' ') + " 'unsafe-eval'")}
+`;
+for (const line of headers.split('\n')) if (line.length > 1900) throw new Error('_headers line too long for Cloudflare: ' + line.slice(0, 60));
+writeFileSync(join(out, '_headers'), headers);
+
+// security.txt: how to report a security problem
+mkdirSync(join(out, '.well-known'), { recursive: true });
+const expires = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+writeFileSync(join(out, '.well-known', 'security.txt'),
+  `Contact: ${SITE}/contact\nExpires: ${expires}\nPreferred-Languages: en, ur\nCanonical: ${SITE}/.well-known/security.txt\n`);
 
 // 5. search engines
 const today = new Date().toISOString().slice(0, 10);

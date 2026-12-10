@@ -29,6 +29,7 @@ export default function SignIn() {
   const switchMode = (m: EmailMode) => { setMode(m); setError(null); setInfo(null); };
 
   async function passwordSignIn() {
+    if (busy) return;
     if (!EMAIL_RE.test(addr)) return setError(t('invalidEmail'));
     if (!password) return setError(t('passwordTooShort'));
     setError(null); setBusy('password');

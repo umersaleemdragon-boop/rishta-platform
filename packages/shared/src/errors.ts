@@ -39,6 +39,9 @@ export const ERROR_MESSAGES: Record<string, { en: string; ur: string }> = {
   bureau_whatsapp_missing: { en: 'WhatsApp verification is not available yet. Please try again later.', ur: 'واٹس ایپ تصدیق ابھی دستیاب نہیں۔ براہِ کرم بعد میں کوشش کریں۔' },
   cnic_required: { en: 'Please verify your CNIC first (Me → Verify with CNIC). Premium numbers are shown only to CNIC-verified members.', ur: 'براہِ کرم پہلے شناختی کارڈ کی تصدیق کریں (می ← شناختی کارڈ سے تصدیق)۔ پریمیم نمبر صرف تصدیق شدہ ممبرز کو دکھائے جاتے ہیں۔' },
   number_not_shared: { en: 'This member does not share their number directly. Send an interest instead.', ur: 'یہ ممبر اپنا نمبر براہِ راست نہیں دکھاتے۔ اس کی بجائے دلچسپی بھیجیں۔' },
+  image_too_large: { en: 'This photo is too large. Please choose a smaller photo (under 5 MB).', ur: 'یہ تصویر بہت بڑی ہے۔ براہِ کرم چھوٹی تصویر منتخب کریں (5 MB سے کم)۔' },
+  image_type_not_supported: { en: 'This photo type cannot be used. Please choose a JPG or PNG photo, or take a screenshot of it and upload that.', ur: 'اس قسم کی تصویر استعمال نہیں ہو سکتی۔ براہِ کرم JPG یا PNG تصویر منتخب کریں، یا اس کا اسکرین شاٹ لے کر اپ لوڈ کریں۔' },
+  network_error: { en: 'No internet connection. Please check your internet and try again.', ur: 'انٹرنیٹ کنکشن نہیں ہے۔ اپنا انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔' },
   too_many_requests: { en: 'Too many tries today. Please try again tomorrow.', ur: 'آج بہت زیادہ کوششیں ہو گئیں۔ براہِ کرم کل دوبارہ کوشش کریں۔' },
 };
 

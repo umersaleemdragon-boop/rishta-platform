@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, useRef } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { DisplayPhoto } from '../../../components/DisplayPhoto';
 import { BureauTag, EmptyState, GenderCard, Tag, VerificationTags } from '../../../components/kit';
@@ -43,7 +43,13 @@ export default function BureauRishtas() {
     setMore(rows.length === PAGE);
     setLoading(false);
   }, [active, lang]);
-  useFocusEffect(useCallback(() => { load(0); }, [load]));
+  // reload on filter / profile change or after 5+ minutes away, not on every tab switch
+  const lastLoad = useRef<{ key: unknown; at: number }>({ key: null, at: 0 });
+  useFocusEffect(useCallback(() => {
+    if (lastLoad.current.key === load && Date.now() - lastLoad.current.at < 5 * 60 * 1000) return;
+    lastLoad.current = { key: load, at: Date.now() };
+    load(0);
+  }, [load]));
 
   async function sendInterest(c: Card) {
     if (!active) return;

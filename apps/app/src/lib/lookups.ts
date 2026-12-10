@@ -19,8 +19,17 @@ async function load(): Promise<Lookup[]> {
 
 export function useLookups() {
   const [items, setItems] = useState<Lookup[]>(cache ?? []);
-  useEffect(() => { load().then(setItems).catch(() => {}); }, []);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (cache) { setItems(cache); return; }
+    setFailed(false);
+    load().then(setItems).catch(() => setFailed(true));
+  }, [attempt]);
   return {
+    // true when the lists (cities, sects…) could not be loaded; offer retry()
+    failed,
+    retry: () => setAttempt((n) => n + 1),
     options: (category: string, lang: 'en' | 'ur') =>
       items.filter((i) => i.category === category)
         .map((i) => ({ value: i.value, label: (lang === 'ur' ? i.label_ur : null) ?? i.label_en })),

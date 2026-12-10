@@ -60,6 +60,9 @@ export function friendlyError(err: { message?: string } | null | undefined, lang
   // Postgres check-constraint / RLS messages -> generic text; known codes -> translated
   const known = errorMessage({ message: msg }, lang);
   if (!/Something went wrong|کچھ غلط/.test(known)) return known;
+  if (/Failed to fetch|NetworkError|Load failed|Network request failed|network error|Failed to send a request|fetch failed/i.test(msg)) return errorMessage({ message: 'network_error' }, lang);
+  if (/mime type|invalid_mime|not supported/i.test(msg)) return errorMessage({ message: 'image_type_not_supported' }, lang);
+  if (/maximum allowed size|payload too large|entity too large/i.test(msg)) return errorMessage({ message: 'image_too_large' }, lang);
   if (/row-level security|permission denied/.test(msg)) return errorMessage({ message: 'not_authorized' }, lang);
   const check = /violates check constraint "([^"]+)"/.exec(msg);
   if (check) return constraintMessage(check[1], lang);

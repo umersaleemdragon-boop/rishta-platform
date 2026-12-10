@@ -19,19 +19,21 @@ export default function Family() {
   const [wards, setWards] = useState<Ward[]>([]);
 
   const load = useCallback(async () => {
-    const out: Ward[] = [];
-    for (const g of guarded) {
-      const [c, m, i] = await Promise.all([
+    // all family profiles at once (not one after another)
+    const out = await Promise.all(guarded.map(async (g): Promise<Ward> => {
+      const [c, i] = await Promise.all([
         supabase.rpc('list_conversations', { p_profile: g.profile_id }),
-        supabase.from('meetings').select('id,conversation_id,scheduled_for,meeting_type,status')
-          .in('status', ['requested', 'scheduled']).order('scheduled_for'),
         supabase.from('interests').select('id', { count: 'exact', head: true }).eq('receiver_profile_id', g.profile_id).eq('status', 'pending'),
       ]);
       const convs = (c.data ?? []) as Conv[];
-      const ids = new Set(convs.map((x) => x.conversation_id));
-      out.push({ id: g.profile_id, name: g.first_name, relation: g.relation, status: g.status, convs,
-        meetings: ((m.data ?? []) as Meeting[]).filter((x) => ids.has(x.conversation_id)), pending: i.count ?? 0 });
-    }
+      const ids = convs.map((x) => x.conversation_id);
+      const m = ids.length
+        ? await supabase.from('meetings').select('id,conversation_id,scheduled_for,meeting_type,status')
+          .in('conversation_id', ids).in('status', ['requested', 'scheduled']).order('scheduled_for')
+        : { data: [] };
+      return { id: g.profile_id, name: g.first_name, relation: g.relation, status: g.status, convs,
+        meetings: (m.data ?? []) as Meeting[], pending: i.count ?? 0 };
+    }));
     setWards(out);
   }, [guarded]);
   useFocusEffect(useCallback(() => { load(); }, [load]));

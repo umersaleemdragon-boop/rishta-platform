@@ -120,7 +120,7 @@ export default function MemberProfile() {
         <P muted style={{ textAlign: 'center' }}>{joinDot(d.public_code, lbl('city', d.city), lbl('sect', d.sect), lbl('caste', d.caste), heightText(d.height_cm))}</P>
         <Row style={{ justifyContent: 'center' }}>
           <Tag label={t('matchPct', { n: d.match_score })} tone="green" />
-          {d.is_premium && <Tag label="Premium" tone="gold" icon="diamond-outline" />}
+          {d.is_premium && <Tag label={lang === 'ur' ? 'پریمیم' : 'Premium'} tone="gold" icon="diamond-outline" />}
         </Row>
         <VerificationTags level={d.verification_level} managedBy={d.managed_by} relation={d.bureau ? null : d.manager_relation} />
         {d.bureau && <BureauTag name={d.bureau.name} />}

@@ -1,23 +1,28 @@
 // public-photos: display pictures for a bureau's public share page (no login).
 //
-// POST { code: "<16 hex>" }  ->  { photos: { "<profile id>": "<signed url>" } }
+// POST { code: "<16 hex>" }  ->  { photos: { "<profile public code>": "<signed url>" } }
 //
 // Only pictures that public_bureau_photo_paths() allows are signed: approved display
 // pictures of live, listed profiles whose client agreed to show photos publicly, on a
-// share link that is switched on. Links expire after 10 minutes.
+// share link that is switched on. Links last an hour; the small 320 px copy is used when it exists.
 // Deployed with verify_jwt = false (visitors have no login); the code is the permission.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+const ALLOWED = /^(https:\/\/([a-z0-9-]+\.)?zaujyn\.com|https:\/\/[a-z0-9-]+\.pages\.dev|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 const CODE = /^[0-9a-f]{16}$/;
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+const TTL = 3600;
+const thumbPath = (p: string) => p.replace(/\.[a-z0-9]+$/i, '.t.jpg');
 
 Deno.serve(async (req) => {
+  const origin = req.headers.get('Origin') ?? '';
+  const cors = {
+    'Access-Control-Allow-Origin': ALLOWED.test(origin) ? origin : 'https://zaujyn.com',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
@@ -30,14 +35,19 @@ Deno.serve(async (req) => {
   });
   const { data, error } = await service.rpc('public_bureau_photo_paths', { p_code: code });
   if (error) return json({ error: 'failed' }, 500);
-  const rows = (data ?? []) as { profile_id: string; storage_path: string }[];
+  const rows = (data ?? []) as { public_code: string; storage_path: string }[];
   if (rows.length === 0) return json({ photos: {} });
 
-  const { data: signed, error: signErr } = await service.storage.from('profile-photos')
-    .createSignedUrls(rows.map((r) => r.storage_path), 600);
+  const bucket = service.storage.from('profile-photos');
+  const { data: signed, error: signErr } = await bucket.createSignedUrls(rows.map((r) => r.storage_path), TTL);
   if (signErr) return json({ error: 'sign_failed' }, 500);
-  const byPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
+  const byPath = new Map((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path, s.signedUrl]));
+  const { data: small } = await bucket.createSignedUrls(rows.map((r) => thumbPath(r.storage_path)), TTL);
+  const byThumb = new Map((small ?? []).filter((s) => s.signedUrl && !s.error).map((s) => [s.path, s.signedUrl]));
   const photos: Record<string, string> = {};
-  for (const r of rows) { const u = byPath.get(r.storage_path); if (u) photos[r.profile_id] = u; }
+  for (const r of rows) {
+    const u = byThumb.get(thumbPath(r.storage_path)) ?? byPath.get(r.storage_path);
+    if (u) photos[r.public_code] = u;
+  }
   return json({ photos });
 });

@@ -135,12 +135,12 @@ begin
   perform test.throws($q$ select public.redeem_guardian_invite((select substr(name, 8) from test.ids where name like 'invite_%')) $q$, 'invalid_invite');
   perform test.login(test.id('u_stranger'));
   perform test.throws(format('select public.create_guardian_invite(%L, %L)', v_id, 'other'), 'not_authorized');
-  perform test.throws($q$ select public.redeem_guardian_invite('WRONGCODE') $q$, 'invalid_invite');
+  assert public.redeem_guardian_invite('WRONGCODE') is null, 'wrong guardian code returns nothing';
   perform test.login(test.id('u_mom'));
   assert public.redeem_guardian_invite(lower((select substr(name, 8) from test.ids where name like 'invite_%'))) = v_id, 'mother redeems';
   assert (select relation from public.list_my_guarded_profiles()) = 'mother', 'guardian sees ward';
   perform test.login(test.id('u_stranger'));
-  perform test.throws($q$ select public.redeem_guardian_invite((select substr(name, 8) from test.ids where name like 'invite_%')) $q$, 'invalid_invite');
+  assert public.redeem_guardian_invite((select substr(name, 8) from test.ids where name like 'invite_%')) is null, 'used code returns nothing';
   perform test.login(test.id('u_sara'));
 
   perform test.login(test.id('u_hina'));
@@ -330,6 +330,13 @@ begin
 end $$;
 
 -- ==================================================== 8. payments flow ===
+
+-- receipts must exist in storage before a payment is submitted
+insert into storage.buckets (id, name) values ('payment-receipts', 'payment-receipts') on conflict do nothing;
+insert into storage.objects (bucket_id, name)
+select 'payment-receipts', test.id(p) || f from (values ('ali', '/receipt1.jpg'), ('ali', '/receipt2.jpg'), ('ali', '/receipt3.jpg'),
+  ('hina', '/r.jpg'), ('hina', '/r2.jpg'), ('sara', '/bv.jpg'), ('sara', '/b.jpg')) v(p, f);
+
 do $$
 declare v_pay uuid; v_pay2 uuid;
 begin
@@ -339,10 +346,10 @@ begin
   perform test.throws($q$ insert into public.payments (profile_id, plan_id, amount_pkr, method, transaction_ref)
                          values (test.id('ali'), 'premium', 1, 'jazzcash', 'X') $q$, 'permission denied');
   perform test.throws($q$ select public.submit_payment(test.id('ali'), 'premium', 'jazzcash', 'TID-1', test.id('sara') || '/r.jpg') $q$, 'invalid_input');
-  v_pay := public.submit_payment(test.id('ali'), 'premium', 'jazzcash', '0123 4567 89', test.id('ali') || '/receipt1.jpg', 'sha-abc');
+  v_pay := public.submit_payment(test.id('ali'), 'premium', 'jazzcash', '0123 4567 89', test.id('ali') || '/receipt1.jpg', repeat('ab', 32));
   assert (select amount_pkr from public.payments where id = v_pay) = 100000, 'amount comes from plan, not user';
   perform test.throws($q$ select public.submit_payment(test.id('ali'), 'premium', 'jazzcash', '0123456789', test.id('ali') || '/receipt2.jpg') $q$, 'duplicate_transaction');
-  perform test.throws($q$ select public.submit_payment(test.id('ali'), 'premium', 'easypaisa', 'OTHER-1', test.id('ali') || '/receipt3.jpg', 'sha-abc') $q$, 'duplicate_transaction');
+  perform test.throws($q$ select public.submit_payment(test.id('ali'), 'premium', 'easypaisa', 'OTHER-1', test.id('ali') || '/receipt3.jpg', repeat('ab', 32)) $q$, 'duplicate_transaction');
 
   perform test.login(test.id('verifier'));
   perform test.throws(format('select public.approve_payment(%L)', v_pay), 'not_authorized');
@@ -931,10 +938,12 @@ begin
   perform test.logout();
   insert into public.profile_photos (profile_id, storage_path, status, is_display)
   values (v_ay, v_ay::text || '/dp.jpg', 'approved', true);
+  perform set_config('test.ay_code', (select public_code from public.profiles where id = v_ay), true);
   perform test.as_anon();
   v := public.public_bureau_profiles(v_code);
   assert (v ->> 'valid')::boolean and v #>> '{bureau,name}' = 'Rishta House', 'public link works without login';
-  assert exists (select 1 from jsonb_array_elements(v -> 'profiles') e where (e ->> 'id')::uuid = v_ay), 'live profile listed';
+  assert exists (select 1 from jsonb_array_elements(v -> 'profiles') e where (e ->> 'public_code') = current_setting('test.ay_code')), 'live profile listed';
+  assert not exists (select 1 from jsonb_array_elements(v -> 'profiles') e where e ? 'id'), 'internal ids not shared';
   assert not exists (select 1 from jsonb_array_elements(v -> 'profiles') e
                       where e ? 'date_of_birth' or e ? 'monthly_income_pkr' or e ? 'owner_user_id' or e ? 'last_name'), 'no private fields';
   assert not exists (select 1 from jsonb_array_elements(v -> 'profiles') e where (e ->> 'has_photo')::boolean), 'no photo without consent';
@@ -947,9 +956,9 @@ begin
   update public.profiles set photos_public = true where id = v_ay;
   perform test.as_anon();
   assert exists (select 1 from jsonb_array_elements(public.public_bureau_profiles(v_code) -> 'profiles') e
-                  where (e ->> 'id')::uuid = v_ay and (e ->> 'has_photo')::boolean), 'photo shown with consent';
+                  where (e ->> 'public_code') = current_setting('test.ay_code') and (e ->> 'has_photo')::boolean), 'photo shown with consent';
   perform test.logout();
-  assert exists (select 1 from public.public_bureau_photo_paths(v_code) where profile_id = v_ay), 'photo path for signing';
+  assert exists (select 1 from public.public_bureau_photo_paths(v_code) p where p.public_code = current_setting('test.ay_code')), 'photo path for signing';
   -- owner switches the link off, then replaces it
   perform test.login(c1);
   perform public.bureau_share_update(false);
@@ -1055,6 +1064,64 @@ begin
   perform test.login(test.id('u_ali'));
   assert exists (select 1 from public.search_bureau_profiles(test.id('ali')) where profile_id = v_p), 'approved bureau listed to members';
   perform test.logout();
+end $$;
+
+
+-- ============================================ security review fixes (Dec) ===
+do $$
+declare v_owner uuid; v_prev public.profile_status;
+begin
+  -- accountants can't see members' contact details
+  perform test.login(test.id('acct'));
+  perform test.throws(format('select public.admin_reveal_contact(%L)', test.id('sara')), 'not_authorized');
+  -- share-link codes are not readable from the bureaus table
+  perform test.login(test.id('u_ali'));
+  perform test.throws('select share_code from public.bureaus limit 1', 'permission denied');
+  assert (select count(*) from public.bureaus) >= 0, 'other bureau columns still readable';
+  -- a payment needs a receipt that was really uploaded
+  perform test.throws(format('select public.submit_payment(%L, ''premium'', ''jazzcash'', ''NOFILE-1'', %L)',
+                             test.id('ali'), test.id('ali') || '/missing.jpg'), 'invalid_input');
+  -- no bulk copying of search results
+  assert not exists (select 1 from public.search_profiles(test.id('ali'), '{}', 20, 600)), 'no results past 500';
+  -- same gender never sees pictures
+  perform test.throws(format('select * from public.get_photo_paths(%L, %L)', test.id('kamran'), test.id('ali')), 'photo_access_required');
+  -- a profile still waiting for approval can't see pictures or open suspended-viewer details
+  perform test.logout();
+  select status into v_prev from public.profiles where id = test.id('ali');
+  update public.profiles set status = 'pending_review' where id = test.id('ali');
+  perform test.login(test.id('u_ali'));
+  perform test.throws(format('select * from public.get_photo_paths(%L, %L)', test.id('sara'), test.id('ali')), 'photo_access_required');
+  perform test.logout();
+  update public.profiles set status = 'suspended' where id = test.id('ali');
+  perform test.login(test.id('u_ali'));
+  perform test.throws(format('select public.get_profile_detail(%L, %L)', test.id('ali'), test.id('sara')), 'profile_not_active');
+  perform test.logout();
+  update public.profiles set status = v_prev where id = test.id('ali');
+  -- reports: one per person a day
+  perform test.login(test.id('u_hina'));
+  perform test.throws(format('select public.report_profile(%L, %L, ''harassment'')', test.id('hina'), test.id('kamran')), 'already_requested');
+  -- guardian codes: 10 wrong tries a day
+  perform test.login(test.id('u_stranger'));
+  -- (two wrong tries happened earlier in these tests)
+  for i in 1..8 loop perform public.redeem_guardian_invite('WRONG' || i); end loop;
+  perform test.throws($q$ select public.redeem_guardian_invite('WRONGAGAIN') $q$, 'too_many_requests');
+  -- a bureau can't pull a member's own login into its team
+  perform test.logout();
+  update public.app_users set email = 'ali.member@example.com' where id = test.id('u_ali');
+  select user_id into v_owner from public.bureau_members where role = 'owner' and is_active order by created_at limit 1;
+  perform test.login(v_owner);
+  perform test.throws($q$ select public.bureau_add_member('ali.member@example.com') $q$, 'has_member_profile');
+  -- the small copy of a saved photo can't be replaced
+  perform test.logout();
+  insert into public.profile_photos (profile_id, storage_path, status) values (test.id('ali'), test.id('ali') || '/p9.jpg', 'approved');
+  assert private.photo_path_in_use(test.id('ali') || '/p9.t.jpg'), 'thumbnail locked with its photo';
+  assert not private.photo_path_in_use(test.id('ali') || '/p10.t.jpg'), 'new thumbnail allowed';
+  -- consent to public photos is recorded
+  perform test.login(v_owner);
+  update public.profiles set photos_public = not photos_public
+   where id = (select id from public.profiles where bureau_id = private.my_bureau_id() limit 1);
+  perform test.logout();
+  assert exists (select 1 from public.profiles where photos_public_changed_by = v_owner and photos_public_changed_at is not null), 'consent change recorded';
 end $$;
 
 \echo '>>> all core flow tests passed'

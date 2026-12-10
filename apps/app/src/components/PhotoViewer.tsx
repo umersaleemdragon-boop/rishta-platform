@@ -20,7 +20,14 @@ export function PhotoViewer({ open, onClose, owner, viewer, viewerCode, title }:
   useEffect(() => {
     if (!open) { setPhotos(null); return; }
     setError(null);
-    fetchPhotoUrls(owner, viewer).then(setPhotos).catch(() => setError(friendlyError({ message: 'photo_access_required' }, lang)));
+    fetchPhotoUrls(owner, viewer).then(setPhotos).catch((e: { message?: string; context?: Response }) => {
+      // the function answers with an app error code (e.g. photo_access_required, upgrade_required)
+      const ctx = e?.context;
+      if (ctx && typeof ctx.json === 'function') {
+        ctx.json().then((b: { error?: string }) => setError(friendlyError({ message: b?.error ?? 'photo_access_required' }, lang)))
+          .catch(() => setError(friendlyError({ message: 'photo_access_required' }, lang)));
+      } else setError(friendlyError(e, lang));
+    });
   }, [open, owner, viewer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

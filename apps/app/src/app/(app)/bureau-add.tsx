@@ -9,6 +9,7 @@ import { useI18n, useTr } from '../../lib/i18n';
 import { parseRishtaMessage, splitRishtaMessages, type ParsedRishta } from '../../lib/parseRishta';
 import { friendlyError } from '../../lib/profile';
 import { useSession } from '../../lib/session';
+import { copyText } from '../../lib/clipboard';
 import { supabase } from '../../lib/supabase';
 import { colors, radius, space } from '../../lib/theme';
 
@@ -58,9 +59,8 @@ export default function BureauAdd() {
     `السلام علیکم۔ براہِ کرم اس لنک سے ${bureau?.name ?? 'ہمارے بیورو'} کے ساتھ زوجین پر اپنا رشتہ پروفائل بنائیں: ${url}`);
 
   async function copy() {
-    try {
-      if (Platform.OS === 'web' && navigator.clipboard) { await navigator.clipboard.writeText(url); setCopied(true); }
-    } catch { /* the link is selectable as a fallback */ }
+    if (await copyText(url)) { setCopied(true); setError(null); }
+    else setError(tr('Could not copy. Press and hold the link above to copy it.', 'کاپی نہیں ہو سکا۔ اوپر والے لنک کو دبا کر رکھیں اور کاپی کریں۔'));
   }
 
   return (

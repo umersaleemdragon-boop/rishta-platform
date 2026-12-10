@@ -19,6 +19,7 @@ export default function SignUp() {
   const [busy, setBusy] = useState(false);
 
   async function submit() {
+    if (busy) return;
     const addr = email.trim().toLowerCase();
     if (!EMAIL_RE.test(addr)) return setError(t('invalidEmail'));
     if (password.length < MIN_PASSWORD) return setError(t('passwordTooShort'));

@@ -31,7 +31,7 @@ export default function Me() {
   }
 
   const tier = entitlements?.tier ?? 'free';
-  const tierLabel = tier === 'free' ? t('planFree') : tier === 'basic' ? 'Basic' : tier === 'standard' ? 'Standard' : 'Premium';
+  const tierLabel = tier === 'free' ? t('planFree') : tier === 'basic' ? (lang === 'ur' ? 'بیسک' : 'Basic') : tier === 'standard' ? (lang === 'ur' ? 'اسٹینڈرڈ' : 'Standard') : (lang === 'ur' ? 'پریمیم' : 'Premium');
 
   // A client added through a bureau link: the bureau manages the profile; this login only edits details.
   const client = profiles.some(isBureauClient);

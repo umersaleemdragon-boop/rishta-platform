@@ -37,7 +37,7 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode, 
   const { bureau, profiles, refresh } = useSession();
   const [inviteInfo, setInviteInfo] = useState<{ valid: boolean; bureau_name?: string; bureau_city?: string } | null>(null);
   const [consent, setConsent] = useState<boolean | null>(null);
-  const { options: lookupOptions } = useLookups();
+  const { options: lookupOptions, failed: lookupsFailed, retry: retryLookups } = useLookups();
 
   const [id, setId] = useState<string | undefined>(profileId);
   const [loading, setLoading] = useState(!!profileId);
@@ -132,7 +132,8 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode, 
       });
       setLoading(false);
     }).catch((e) => { setError(friendlyError(e, lang)); setLoading(false); });
-  }, [profileId, lang]);
+    // not re-run on language change: that would wipe what was typed
+  }, [profileId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const step: Step = STEPS[stepIdx];
   const set = <K extends keyof Profile>(k: K) => (v: Profile[K] | null) => setP((prev) => ({ ...prev, [k]: v }));
@@ -145,7 +146,9 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode, 
 
   useEffect(() => {
     if (!invite || profileId) return;
-    supabase.rpc('bureau_invite_info', { p_code: invite }).then(({ data }) => {
+    supabase.rpc('bureau_invite_info', { p_code: invite }).then(({ data, error: err }) => {
+      // no internet is not a broken link: keep the link and say so
+      if (err) { setError(friendlyError(err, lang)); return; }
       const info = (data ?? { valid: false }) as { valid: boolean; bureau_name?: string; bureau_city?: string };
       setInviteInfo(info);
       if (!info.valid) AsyncStorage.removeItem(JOIN_KEY).catch(() => {});
@@ -200,6 +203,7 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode, 
               .insert({ ...fields, gender: p.gender, owner_user_id: session!.user.id }).select('id').single();
             if (err) throw err;
             setId(data.id);
+            await refresh();
             router.replace(`/profile/${data.id}/edit?step=1`);
           } else {
             await updateProfile(fields);
@@ -291,8 +295,8 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode, 
     const ok = await saveStep();
     if (ok && p.status === 'draft') {
       const { error: err } = await supabase.from('profiles').update({ status: 'pending_review' }).eq('id', id!);
-      if (err) setError(friendlyError(err, lang)); else { setSubmitted(true); setP((x) => ({ ...x, status: 'pending_review' })); }
-    } else if (ok) setSubmitted(true);
+      if (err) setError(friendlyError(err, lang)); else { setSubmitted(true); setP((x) => ({ ...x, status: 'pending_review' })); await refresh(); }
+    } else if (ok) { setSubmitted(true); await refresh(); }
     setBusy(false);
   }
 
@@ -470,7 +474,13 @@ export function ProfileWizard({ profileId, initialStep = 0, invite, bureauMode, 
         )}
       </Card>
 
-      {error && <Banner kind="error">{error}</Banner>}
+      {lookupsFailed && (
+        <Banner kind="error">
+          {lang === 'ur' ? 'شہروں اور مسلک کی فہرست لوڈ نہیں ہو سکی۔ ' : 'Could not load the lists of cities and sects. '}
+          <Text style={{ fontWeight: '700', textDecorationLine: 'underline' }} onPress={retryLookups}>{lang === 'ur' ? 'دوبارہ کوشش کریں' : 'Try again'}</Text>
+        </Banner>
+      )}
+            {error && <Banner kind="error">{error}</Banner>}
       {submitted && <Banner kind="success">{t('submitted')}</Banner>}
 
       <Row>

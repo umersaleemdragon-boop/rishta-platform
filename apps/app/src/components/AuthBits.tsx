@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { signInWithGoogle } from '../lib/authFlows';
+import { authErrorKey, signInWithGoogle } from '../lib/authFlows';
 import { useI18n } from '../lib/i18n';
 import { Ionicons } from './kit';
 import { googleLoginEnabled } from '../lib/supabase';
@@ -15,7 +15,7 @@ export function GoogleButton({ onError }: { onError: (msg: string) => void }) {
       onPress={async () => {
         setBusy(true);
         const { error } = await signInWithGoogle();
-        if (error) { setBusy(false); onError(error.message); }
+        if (error) { setBusy(false); onError(t(authErrorKey(error))); }
       }}>
       {busy ? <ActivityIndicator color={colors.text} /> : <Ionicons name="logo-google" size={20} color="#DB4437" />}
       <Text style={styles.googleText}>{t('continueGoogle')}</Text>

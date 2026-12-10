@@ -5,14 +5,16 @@ import { PageTitle } from '../../../components/admin';
 import { EmptyState } from '../../../components/kit';
 import { Banner, Button, Row } from '../../../components/ui';
 import { supabase } from '../../../lib/supabase';
+import { thumbPath } from '../../../lib/upload';
 import { colors, radius, space } from '../../../lib/theme';
 
-type P = { id: string; profile_id: string; storage_path: string; created_at: string; profiles: { first_name: string; public_code: string; gender: string } | null; url?: string };
+type P = { id: string; profile_id: string; storage_path: string; created_at: string; profiles: { first_name: string; public_code: string; gender: string } | null; url?: string; thumb?: string };
 
 // Every member photo is checked here before anyone else can ever see it.
 export default function PhotoQueue() {
   const [rows, setRows] = useState<P[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('profile_photos')
@@ -24,12 +26,19 @@ export default function PhotoQueue() {
       ? await supabase.storage.from('profile-photos').createSignedUrls(list.map((r) => r.storage_path), 300)
       : { data: [] as { path: string | null; signedUrl: string }[] };
     const byPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
-    setRows(list.map((r) => ({ ...r, url: byPath.get(r.storage_path) ?? undefined })));
+    // the small copy used on cards is checked too, so it can't differ from the photo
+    const { data: small } = list.length
+      ? await supabase.storage.from('profile-photos').createSignedUrls(list.map((r) => thumbPath(r.storage_path)), 300)
+      : { data: [] as { path: string | null; signedUrl: string; error?: string | null }[] };
+    const byThumb = new Map((small ?? []).filter((s) => s.signedUrl && !s.error).map((s) => [s.path, s.signedUrl]));
+    setRows(list.map((r) => ({ ...r, url: byPath.get(r.storage_path) ?? undefined, thumb: byThumb.get(thumbPath(r.storage_path)) ?? undefined })));
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function decide(r: P, approve: boolean) {
+    setBusy(r.id);
     const { error } = await supabase.rpc('admin_review_photo', { p_photo: r.id, p_approve: approve });
+    setBusy(null);
     if (error) setMsg(error.message); else setRows((x) => x.filter((y) => y.id !== r.id));
   }
 
@@ -41,14 +50,22 @@ export default function PhotoQueue() {
         <View style={styles.grid}>
           {rows.map((r) => (
             <View key={r.id} style={styles.tile}>
-              {r.url ? <Image source={{ uri: r.url }} style={styles.img} resizeMode="cover" accessibilityLabel={`Photo of ${r.profiles?.first_name}`} /> : <View style={styles.img} />}
+              <View>
+                {r.url ? <Image source={{ uri: r.url }} style={styles.img} resizeMode="cover" accessibilityLabel={`Photo of ${r.profiles?.first_name}`} /> : <View style={styles.img} />}
+                {r.thumb && (
+                  <View style={styles.thumbBox}>
+                    <Image source={{ uri: r.thumb }} style={styles.thumb} resizeMode="cover" accessibilityLabel="Small copy shown on cards" />
+                    <Text style={styles.thumbLabel}>Card copy</Text>
+                  </View>
+                )}
+              </View>
               <View style={{ padding: space(3), gap: space(2) }}>
                 <Text style={styles.name} onPress={() => router.push(`/admin/member/${r.profile_id}`)}>
                   {r.profiles?.first_name} · {r.profiles?.public_code} · {r.profiles?.gender === 'female' ? 'F' : 'M'}
                 </Text>
                 <Row>
-                  <Button title="Approve" onPress={() => decide(r, true)} />
-                  <Button title="Reject" variant="secondary" onPress={() => decide(r, false)} />
+                  <Button title="Approve" onPress={() => decide(r, true)} disabled={busy === r.id} />
+                  <Button title="Reject" variant="secondary" onPress={() => decide(r, false)} disabled={busy === r.id} />
                 </Row>
               </View>
             </View>
@@ -63,5 +80,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space(4) },
   tile: { width: 260, backgroundColor: '#fff', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   img: { width: '100%', aspectRatio: 3 / 4, backgroundColor: colors.chip },
+  thumbBox: { position: 'absolute', right: 8, bottom: 8, alignItems: 'center', backgroundColor: '#fff', borderRadius: 8, padding: 3 },
+  thumb: { width: 64, height: 64, borderRadius: 6 },
+  thumbLabel: { fontSize: 10, color: colors.muted },
   name: { fontSize: 14.5, fontWeight: '700', color: colors.primary, textDecorationLine: 'underline' },
 });

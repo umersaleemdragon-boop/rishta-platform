@@ -4,20 +4,25 @@ import { TopBar } from '../../components/TopBar';
 import { Banner, Button, Card, Field, H1, Screen } from '../../components/ui';
 import { useI18n } from '../../lib/i18n';
 import { friendlyError } from '../../lib/profile';
+import { useSession } from '../../lib/session';
 import { supabase } from '../../lib/supabase';
 
 export default function RedeemGuardianInvite() {
   const { t, lang } = useI18n();
+  const { refresh } = useSession();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function redeem() {
+    if (busy) return;
     setBusy(true); setError(null);
-    const { error: err } = await supabase.rpc('redeem_guardian_invite', { p_code: code });
+    const { data, error: err } = await supabase.rpc('redeem_guardian_invite', { p_code: code });
     setBusy(false);
     if (err) return setError(friendlyError(err, lang));
+    if (!data) return setError(friendlyError({ message: 'invalid_invite' }, lang));
+    await refresh(); // the new family profile shows up straight away
     setDone(true);
   }
 

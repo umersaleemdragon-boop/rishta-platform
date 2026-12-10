@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Tag } from '../../../../components/kit';
 import { TopBar } from '../../../../components/TopBar';
 import { Banner, Button, Card, H1, P, Row, Screen } from '../../../../components/ui';
@@ -33,7 +33,7 @@ export default function Verify() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function choose(slot: Slot, camera?: boolean) {
-    const img = await pickImage({ camera: camera && Platform.OS !== 'web' });
+    const img = await pickImage({ camera, front: slot === 'selfie' });
     if (img) setImgs((x) => ({ ...x, [slot]: img }));
   }
 
@@ -76,7 +76,7 @@ export default function Verify() {
               {imgs[s.key] && <Image source={{ uri: imgs[s.key]!.uri }} style={styles.preview} resizeMode="contain" accessibilityLabel={s.label} />}
               <Row>
                 <Button title={imgs[s.key] ? '✓ ' + t('chooseImage') : t('chooseImage')} variant="secondary" onPress={() => choose(s.key)} />
-                {s.camera && Platform.OS !== 'web' && <Button title={t('takeSelfie')} variant="ghost" onPress={() => choose(s.key, true)} />}
+                {s.camera && <Button title={t('takeSelfie')} variant="ghost" onPress={() => choose(s.key, true)} />}
               </Row>
             </View>
           ))}

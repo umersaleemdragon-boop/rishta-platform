@@ -74,7 +74,7 @@ export function VerificationCard({ profileId, forClient }: { profileId: string; 
         action={<Button title={tr('Verify mobile', 'موبائل کی تصدیق')} variant="secondary" onPress={() => router.push(`/profile/${profileId}/phone`)} testID="ver-phone" />} />
 
       <Step icon="card-outline" title={tr('2. CNIC + selfie', '2۔ شناختی کارڈ + سیلفی')}
-        help={tr(`Upload both sides of the CNIC and a selfie of ${who}. Only our verification team sees them.`, `شناختی کارڈ کے دونوں رخ اور ${who === 'you' ? 'اپنی' : 'کلائنٹ کی'} سیلفی اپلوڈ کریں۔ صرف ہماری تصدیقی ٹیم دیکھتی ہے۔`)}
+        help={tr(`Upload both sides of the CNIC and a selfie of ${who}. Only our verification team sees them.`, `شناختی کارڈ کے دونوں رخ اور ${forClient ? 'کلائنٹ کی' : 'اپنی'} سیلفی اپلوڈ کریں۔ صرف ہماری تصدیقی ٹیم دیکھتی ہے۔`)}
         done={rank >= 2}
         pending={s.cnic?.status === 'pending' ? tr('Being checked by our team', 'ہماری ٹیم چیک کر رہی ہے') : null}
         problem={rejected(s.cnic) ? tr(`Not accepted${s.cnic?.note ? `: ${s.cnic.note}` : ''}. Please try again.`, `منظور نہیں ہوا${s.cnic?.note ? `: ${s.cnic.note}` : ''}۔ دوبارہ کوشش کریں۔`) : null}

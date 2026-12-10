@@ -3,6 +3,7 @@ import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, Text, View
 import { useI18n, useTr } from '../lib/i18n';
 import { friendlyError } from '../lib/profile';
 import { useSession } from '../lib/session';
+import { copyText } from '../lib/clipboard';
 import { supabase } from '../lib/supabase';
 import { colors, radius, space } from '../lib/theme';
 import { Icon, Sheet } from './kit';
@@ -39,9 +40,8 @@ export function BureauShareButton() {
 
   const url = s ? shareUrl(s.code) : '';
   async function copy() {
-    try {
-      if (Platform.OS === 'web' && navigator.clipboard) { await navigator.clipboard.writeText(url); setCopied(true); }
-    } catch { /* the link text is selectable as a fallback */ }
+    if (await copyText(url)) { setCopied(true); setError(null); }
+    else setError(tr('Could not copy. Press and hold the link above to copy it.', 'کاپی نہیں ہو سکا۔ اوپر والے لنک کو دبا کر رکھیں اور کاپی کریں۔'));
   }
   const waText = tr(`Assalam o Alaikum. See the rishta profiles of ${bureau?.name ?? 'our bureau'} here: ${url}`,
     `السلام علیکم۔ ${bureau?.name ?? 'ہمارے بیورو'} کے رشتہ پروفائل یہاں دیکھیں: ${url}`);

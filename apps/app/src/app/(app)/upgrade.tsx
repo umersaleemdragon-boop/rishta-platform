@@ -11,15 +11,21 @@ import { friendlyError } from '../../lib/profile';
 import { useSession } from '../../lib/session';
 import { supabase } from '../../lib/supabase';
 import { colors, radius, space } from '../../lib/theme';
+import { prepareImage } from '../../lib/upload';
 
 type Plan = { id: 'free' | 'basic' | 'standard' | 'premium' | 'bureau_service'; name_en: string; name_ur: string | null; price_pkr: number; duration_days: number; daily_interest_limit: number; features: string[]; is_addon: boolean };
 type Account = { id: string; method: 'jazzcash' | 'easypaisa' | 'bank_transfer'; account_title: string; account_number: string; bank_name: string | null; iban: string | null; instructions: string | null };
 type Payment = { id: string; plan_id: string; amount_pkr: number; method: string; status: string; created_at: string; rejection_reason: string | null };
 type Receipt = { uri: string; type: string; ext: string };
 
-const METHOD_LABEL: Record<string, string> = { jazzcash: 'JazzCash', easypaisa: 'Easypaisa', bank_transfer: 'Bank transfer' };
+const METHOD_LABEL: Record<string, { en: string; ur: string }> = {
+  jazzcash: { en: 'JazzCash', ur: 'جاز کیش' }, easypaisa: { en: 'Easypaisa', ur: 'ایزی پیسہ' }, bank_transfer: { en: 'Bank transfer', ur: 'بینک ٹرانسفر' },
+};
 const pkr = (n: number) => `PKR ${n.toLocaleString('en-PK')}`;
-const PLAN_NAME: Record<string, string> = { basic: 'Basic', standard: 'Standard', premium: 'Premium', bureau_service: 'Bureau verification' };
+const PLAN_NAME: Record<string, { en: string; ur: string }> = {
+  basic: { en: 'Basic', ur: 'بیسک' }, standard: { en: 'Standard', ur: 'اسٹینڈرڈ' }, premium: { en: 'Premium', ur: 'پریمیم' },
+  bureau_service: { en: 'Bureau verification', ur: 'بیورو تصدیق' },
+};
 
 export default function Plans() {
   const { t, lang } = useI18n();
@@ -44,8 +50,10 @@ export default function Plans() {
       active ? supabase.from('payments').select('id,plan_id,amount_pkr,method,status,created_at,rejection_reason')
         .eq('profile_id', active.id).order('created_at', { ascending: false }).limit(10) : Promise.resolve({ data: [] }),
     ]);
+    const err = p.error ?? a.error ?? ('error' in pay ? pay.error : null);
+    if (err) { setError(friendlyError(err, lang)); return; } // keep what is on screen
     setPlans((p.data ?? []) as Plan[]); setAccounts((a.data ?? []) as Account[]); setPayments((pay.data ?? []) as Payment[]);
-  }, [active]);
+  }, [active, lang]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function pickReceipt() {
@@ -62,11 +70,12 @@ export default function Plans() {
     if (!receipt) { setError(t('uploadReceipt')); return; }
     setBusy(true); setError(null);
     try {
-      const bytes = await (await fetch(receipt.uri)).arrayBuffer();
+      const prep = await prepareImage(receipt, { max: 1800 });
+      const bytes = prep.body instanceof Blob ? await prep.body.arrayBuffer() : prep.body;
       const hash = Array.from(new Uint8Array(await digest(CryptoDigestAlgorithm.SHA256, bytes)))
         .map((b) => b.toString(16).padStart(2, '0')).join('');
-      const path = `${active.id}/${randomUUID()}.${receipt.ext}`;
-      const up = await supabase.storage.from('payment-receipts').upload(path, bytes, { contentType: receipt.type });
+      const path = `${active.id}/${randomUUID()}.${prep.ext}`;
+      const up = await supabase.storage.from('payment-receipts').upload(path, bytes, { contentType: prep.type });
       if (up.error) throw up.error;
       const { error: err } = await supabase.rpc('submit_payment', {
         p_profile: active.id, p_plan: plan.id, p_method: method, p_transaction_ref: tid.trim(), p_receipt_path: path,
@@ -144,7 +153,7 @@ export default function Plans() {
         <Card>
           <H2>{t('payWith')}</H2>
           <ChipSelect label={t('payWith')} value={method} onChange={setMethod} required
-            options={methods.map((m) => ({ value: m, label: METHOD_LABEL[m] }))} />
+            options={methods.map((m) => ({ value: m, label: METHOD_LABEL[m]?.[lang] ?? m }))} />
           {methodAccounts.map((a) => (
             <View key={a.id} style={styles.account}>
               <Text style={styles.step}>{t('payStep1', { amount: pkr(plan.price_pkr) })}</Text>
@@ -176,8 +185,8 @@ export default function Plans() {
           {payments.map((p) => (
             <View key={p.id} style={styles.payRow}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.payTitle}>{PLAN_NAME[p.plan_id] ?? p.plan_id} · {pkr(p.amount_pkr)}</Text>
-                <Text style={styles.accSub}>{METHOD_LABEL[p.method] ?? p.method} · {new Date(p.created_at).toLocaleDateString()}</Text>
+                <Text style={styles.payTitle}>{PLAN_NAME[p.plan_id]?.[lang] ?? p.plan_id} · {pkr(p.amount_pkr)}</Text>
+                <Text style={styles.accSub}>{METHOD_LABEL[p.method]?.[lang] ?? p.method} · {new Date(p.created_at).toLocaleDateString()}</Text>
                 {p.rejection_reason && <Text style={[styles.accSub, { color: colors.danger }]}>{p.rejection_reason}</Text>}
               </View>
               <Tag label={t(`pay_${p.status}` as TKey)} tone={p.status === 'approved' ? 'green' : p.status === 'pending' ? 'gold' : 'red'} />

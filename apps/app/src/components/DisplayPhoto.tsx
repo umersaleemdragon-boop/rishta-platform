@@ -1,29 +1,26 @@
 import { useEffect, useState } from 'react';
 import { Image, Platform, View } from 'react-native';
-import { fetchPhotoUrls } from '../lib/upload';
+import { cachedDisplayUrl, fetchDisplayUrl } from '../lib/upload';
 import { themeFor } from '../lib/theme';
 import { Avatar } from './kit';
 
 // A member's display picture (any picture they chose, checked by staff). Paid
 // members see it without asking; free members and anyone without one see the
 // letter avatar. Real photos are still shared only on request (PhotoViewer).
-const cache = new Map<string, string | null>();
-
+// Uses the small 320 px copy; a page of cards is fetched in one call.
 export function DisplayPhoto({ owner, viewer, name, size = 60, show, gender }: {
   owner: string; viewer?: string | null; name: string; size?: number; show: boolean; gender?: string | null;
 }) {
   const g = themeFor(gender);
-  const key = `${owner}:${viewer ?? ''}`;
-  const [url, setUrl] = useState<string | null>(cache.get(key) ?? null);
+  const [url, setUrl] = useState<string | null>(viewer ? cachedDisplayUrl(owner, viewer) ?? null : null);
 
   useEffect(() => {
-    if (!show || !viewer || cache.has(key)) return;
+    if (!show || !viewer) return;
     let alive = true;
-    fetchPhotoUrls(owner, viewer)
-      .then((list) => { const u = list[0]?.url ?? null; cache.set(key, u); if (alive) setUrl(u); })
-      .catch(() => cache.set(key, null));
+    // failures are not remembered, so the picture is tried again next time
+    fetchDisplayUrl(owner, viewer).then((u) => { if (alive) setUrl(u); }).catch(() => {});
     return () => { alive = false; };
-  }, [key, owner, viewer, show]);
+  }, [owner, viewer, show]);
 
   if (!show || !url) return <Avatar name={name} size={size} locked gender={gender} />;
   return (

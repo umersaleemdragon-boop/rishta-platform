@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from './auth';
 import { supabase } from './supabase';
 
@@ -62,6 +62,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       AsyncStorage.getItem(KEY).catch(() => null),
       supabase.rpc('bureau_me'),
     ]);
+    // On a network problem keep what we had (never treat it as "no profiles") and try again shortly.
+    if (mine.error || g.error || bu.error) {
+      setTimeout(() => { refreshRef.current?.(); }, 4000);
+      return;
+    }
     const list = (mine.data ?? []) as MyProfile[];
     setFullName(me.data?.full_name ?? null);
     setProfiles(list);
@@ -75,6 +80,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setLoading(false);
   }, [uid]);
 
+  const refreshRef = useRef<(() => Promise<void>) | null>(null);
+  refreshRef.current = refresh;
   useEffect(() => { refresh(); }, [refresh]);
 
   useEffect(() => {

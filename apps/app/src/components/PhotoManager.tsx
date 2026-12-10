@@ -4,7 +4,7 @@ import { useI18n, useTr, type TKey } from '../lib/i18n';
 import { friendlyError } from '../lib/profile';
 import { supabase } from '../lib/supabase';
 import { colors, radius, space, themeFor } from '../lib/theme';
-import { fetchPhotoUrls, pickImage, uploadImage, type PhotoUrl } from '../lib/upload';
+import { fetchPhotoUrls, forgetPhotoUrls, pickImage, thumbPath, uploadImage, type PhotoUrl } from '../lib/upload';
 import { EmptyState, Icon, Tag } from './kit';
 import { Banner, Button, Row } from './ui';
 
@@ -27,11 +27,12 @@ export function PhotoManager({ profileId, gender, publicConsent, compact }: {
   const [isPublic, setIsPublic] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
+    forgetPhotoUrls(profileId);
     const { data } = await supabase.from('profile_photos').select('id,storage_path,status,is_primary,sort_order,is_display')
       .eq('profile_id', profileId).order('is_primary', { ascending: false }).order('sort_order');
     setRows((data ?? []) as PhotoRow[]);
     try {
-      const list: PhotoUrl[] = await fetchPhotoUrls(profileId);
+      const list: PhotoUrl[] = await fetchPhotoUrls(profileId, null, { thumb: true, fresh: true });
       setUrls(Object.fromEntries(list.map((p) => [p.id, p.url])));
     } catch { /* thumbnails optional */ }
     setLoading(false);
@@ -60,8 +61,7 @@ export function PhotoManager({ profileId, gender, publicConsent, compact }: {
       if (err) throw err;
       await load();
     } catch (e) {
-      const msg = (e as Error).message;
-      setError(msg === 'image_too_large' ? t('imageTooLarge') : friendlyError(e as { message?: string }, lang));
+      setError(friendlyError(e as { message?: string }, lang));
     } finally { setBusy(false); }
   }
 
@@ -69,13 +69,16 @@ export function PhotoManager({ profileId, gender, publicConsent, compact }: {
     setError(null);
     const { error: err } = await supabase.from('profile_photos').delete().eq('id', r.id);
     if (err) { setError(friendlyError(err, lang)); return; }
-    await supabase.storage.from('profile-photos').remove([r.storage_path]);
+    await supabase.storage.from('profile-photos').remove([r.storage_path, thumbPath(r.storage_path)]);
     load();
   }
 
   async function makeMain(r: PhotoRow) {
-    await supabase.from('profile_photos').update({ is_primary: false }).eq('profile_id', profileId).neq('id', r.id);
-    await supabase.from('profile_photos').update({ is_primary: true }).eq('id', r.id);
+    setError(null);
+    const { error: e1 } = await supabase.from('profile_photos').update({ is_primary: false }).eq('profile_id', profileId).neq('id', r.id);
+    if (e1) { setError(friendlyError(e1, lang)); return; }
+    const { error: e2 } = await supabase.from('profile_photos').update({ is_primary: true }).eq('id', r.id);
+    if (e2) { setError(friendlyError(e2, lang)); load(); return; }
     load();
   }
 

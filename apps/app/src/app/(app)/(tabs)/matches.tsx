@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { DisplayPhoto } from '../../../components/DisplayPhoto';
 import { RemovedByBureauNotice } from '../../../components/RemovedByBureauNotice';
@@ -52,7 +52,15 @@ export default function Matches() {
     setLoading(false);
   }, [active, filters, lang]);
 
-  useFocusEffect(useCallback(() => { load(0); }, [load]));
+  // Reload when the profile or filters change, and when coming back after 5+ minutes —
+  // not on every tab switch (that threw away the pages already scrolled through).
+  const lastLoad = useRef<{ key: unknown; at: number }>({ key: null, at: 0 });
+  useFocusEffect(useCallback(() => {
+    const stale = lastLoad.current.key !== load || Date.now() - lastLoad.current.at > 5 * 60 * 1000;
+    if (!stale) return;
+    lastLoad.current = { key: load, at: Date.now() };
+    load(0);
+  }, [load]));
 
   // newest bureau suggestion, with the suggested person's first name
   useEffect(() => {
@@ -168,7 +176,7 @@ export default function Matches() {
               </View>
             </Row>
             <VerificationTags level={c.verification_level} relation={c.manager_relation} />
-            {c.is_premium && <Tag label="Premium" tone="gold" icon="diamond-outline" />}
+            {c.is_premium && <Tag label={lang === 'ur' ? 'پریمیم' : 'Premium'} tone="gold" icon="diamond-outline" />}
             <Row>
               <View style={{ flex: 1 }}>
                 <Button title={t('viewProfile2')} variant="secondary" color={th?.accent}

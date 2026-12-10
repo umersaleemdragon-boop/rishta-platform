@@ -14,7 +14,7 @@ import { colors, radius, space, themeFor } from '../../lib/theme';
 // dates of birth are ever sent here. Photos appear only when the client agreed (photos_public);
 // otherwise a plain picture with a lock is shown.
 type PublicProfile = {
-  id: string; public_code: string; first_name: string; gender: 'male' | 'female'; age: number; height_cm: number | null;
+  public_code: string; first_name: string; gender: 'male' | 'female'; age: number; height_cm: number | null;
   marital_status: string; children_count: number | null; education_level: string | null; degree_title: string | null;
   profession: string | null; city: string | null; country: string | null; sect: string | null; caste: string | null;
   mother_tongue: string | null; religiosity: string | null; is_hafiz: boolean | null; about: string | null;
@@ -23,7 +23,8 @@ type PublicProfile = {
   has_photo: boolean;
 };
 type Bureau = { name: string; city: string | null; code: string; phone: string | null; whatsapp: string | null };
-type Result = { valid: boolean; bureau?: Bureau; profiles?: PublicProfile[] };
+type Result = { valid: boolean; failed?: boolean; bureau?: Bureau; profiles?: PublicProfile[] };
+const PAGE = 20;
 
 const waNumber = (n: string | null) => {
   const d = (n ?? '').replace(/\D/g, '');
@@ -38,12 +39,16 @@ export default function PublicBureau() {
   const [data, setData] = useState<Result | null>(null);
   const [photos, setPhotos] = useState<Record<string, string>>({});
   const [gender, setGender] = useState<'any' | 'female' | 'male'>('any');
+  const [shown, setShown] = useState(PAGE);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
+    setData(null);
     supabase.rpc('public_bureau_profiles', { p_code: clean }).then(({ data: d, error }) => {
       if (!alive) return;
-      const r = (error ? { valid: false } : d ?? { valid: false }) as Result;
+      // A network problem is not a broken link: offer "Try again" instead.
+      const r = (error ? { valid: false, failed: true } : d ?? { valid: false }) as Result;
       setData(r);
       if (r.valid && r.profiles?.some((p) => p.has_photo)) {
         supabase.functions.invoke('public-photos', { body: { code: clean } })
@@ -52,15 +57,26 @@ export default function PublicBureau() {
       }
     });
     return () => { alive = false; };
-  }, [clean]);
+  }, [clean, attempt]);
 
   useEffect(() => {
     if (Platform.OS === 'web' && data?.bureau) document.title = `${data.bureau.name} · Zaujyn`;
   }, [data]);
 
   const list = useMemo(() => (data?.profiles ?? []).filter((p) => gender === 'any' || p.gender === gender), [data, gender]);
+  useEffect(() => { setShown(PAGE); }, [gender]);
 
   if (!data) return <Screen><TopBar /><ActivityIndicator color={colors.primary} style={{ marginTop: space(10) }} /></Screen>;
+  if (data.failed) {
+    return (
+      <Screen>
+        <TopBar />
+        <EmptyState icon="cloud-offline-outline" text={tr('Could not load the profiles. Please check your internet and try again.',
+          'پروفائل لوڈ نہیں ہو سکے۔ اپنا انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔')}
+          action={<Button title={tr('Try again', 'دوبارہ کوشش کریں')} onPress={() => setAttempt((n) => n + 1)} />} />
+      </Screen>
+    );
+  }
   if (!data.valid || !data.bureau) {
     return (
       <Screen>
@@ -106,7 +122,14 @@ export default function PublicBureau() {
       ]} />
 
       {list.length === 0 && <EmptyState icon="people-outline" text={tr('No profiles to show right now.', 'ابھی دکھانے کو کوئی پروفائل نہیں۔')} />}
-      {list.map((p) => <PublicCard key={p.id} p={p} photo={photos[p.id]} onContact={() => contact(p)} isRTL={isRTL} />)}
+      {list.slice(0, shown).map((p) => (
+        <PublicCard key={p.public_code} p={p} photo={photos[p.public_code]} isRTL={isRTL}
+          onContact={b.whatsapp || b.phone ? () => contact(p) : undefined} />
+      ))}
+      {list.length > shown && (
+        <Button title={tr(`Show more (${list.length - shown})`, `مزید دکھائیں (${list.length - shown})`)} variant="secondary"
+          onPress={() => setShown((n) => n + PAGE)} />
+      )}
 
       <View style={styles.foot}>
         <Icon name="lock-closed-outline" size={16} color={colors.muted} />
@@ -119,7 +142,7 @@ export default function PublicBureau() {
   );
 }
 
-function PublicCard({ p, photo, onContact, isRTL }: { p: PublicProfile; photo?: string; onContact: () => void; isRTL: boolean }) {
+function PublicCard({ p, photo, onContact, isRTL }: { p: PublicProfile; photo?: string; onContact?: () => void; isRTL: boolean }) {
   const { enumLabel } = useI18n();
   const tr = useTr();
   const { lbl } = useLabels();
@@ -174,9 +197,11 @@ function PublicCard({ p, photo, onContact, isRTL }: { p: PublicProfile; photo?: 
         <View style={{ flex: 1 }}>
           <Button title={open ? tr('Less', 'کم') : tr('More details', 'مزید تفصیل')} variant="secondary" color={th?.accent} onPress={() => setOpen(!open)} />
         </View>
-        <View style={{ flex: 1 }}>
-          <Button title={tr('Ask about this', 'اس کے بارے میں پوچھیں')} color={th?.button} onPress={onContact} />
-        </View>
+        {onContact && (
+          <View style={{ flex: 1 }}>
+            <Button title={tr('Ask about this', 'اس کے بارے میں پوچھیں')} color={th?.button} onPress={onContact} />
+          </View>
+        )}
       </Row>
     </GenderCard>
   );

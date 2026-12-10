@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MIN_PASSWORD } from '../lib/authFlows';
+import { authErrorKey, MIN_PASSWORD } from '../lib/authFlows';
 import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
 import { Banner, Button, Field } from './ui';
@@ -14,12 +14,13 @@ export function SetPasswordForm({ onDone }: { onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
 
   async function save() {
+    if (busy) return;
     if (password.length < MIN_PASSWORD) return setError(t('passwordTooShort'));
     if (password !== confirm) return setError(t('passwordsDontMatch'));
     setBusy(true); setError(null);
     const { error: err } = await supabase.auth.updateUser({ password });
     setBusy(false);
-    if (err) return setError(err.message);
+    if (err) return setError(t(authErrorKey(err)));
     setDone(true); setPassword(''); setConfirm('');
     onDone?.();
   }

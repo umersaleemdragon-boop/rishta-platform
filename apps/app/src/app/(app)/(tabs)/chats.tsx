@@ -3,9 +3,10 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar, EmptyState, Tag } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
-import { H1, Screen } from '../../../components/ui';
+import { Banner, H1, Screen } from '../../../components/ui';
 import { timeAgo, useLabels } from '../../../lib/format';
 import { useI18n, type TKey } from '../../../lib/i18n';
+import { friendlyError } from '../../../lib/profile';
 import { useSession } from '../../../lib/session';
 import { supabase } from '../../../lib/supabase';
 import { colors, radius, space } from '../../../lib/theme';
@@ -22,13 +23,16 @@ export default function Chats() {
   const { active } = useSession();
   const [rows, setRows] = useState<Conv[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!active) { setLoading(false); return; }
-    const { data } = await supabase.rpc('list_conversations', { p_profile: active.id });
-    setRows((data ?? []) as Conv[]);
+    const { data, error } = await supabase.rpc('list_conversations', { p_profile: active.id });
     setLoading(false);
-  }, [active]);
+    if (error) { setFailed(friendlyError(error, lang)); return; } // keep the list we had
+    setFailed(null);
+    setRows((data ?? []) as Conv[]);
+  }, [active, lang]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const preview = (c: Conv) => c.last_message_kind === 'system'
@@ -39,7 +43,13 @@ export default function Chats() {
       <TopBar />
       <H1>{t('tabChats')}</H1>
       {loading && <ActivityIndicator color={colors.primary} />}
-      {!loading && rows.length === 0 && <EmptyState icon="chatbubbles-outline" text={t('noChats')} />}
+      {failed && (
+        <Banner kind="error">
+          {failed}{' '}
+          <Text style={{ fontWeight: '700', textDecorationLine: 'underline' }} onPress={load}>{lang === 'ur' ? 'دوبارہ کوشش کریں' : 'Try again'}</Text>
+        </Banner>
+      )}
+      {!loading && !failed && rows.length === 0 && <EmptyState icon="chatbubbles-outline" text={t('noChats')} />}
       <View style={styles.list}>
         {rows.map((c, i) => (
           <Pressable key={c.conversation_id} accessibilityRole="button" onPress={() => router.push(`/chat/${c.conversation_id}`)}

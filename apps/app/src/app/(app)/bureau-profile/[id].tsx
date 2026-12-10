@@ -82,7 +82,7 @@ export default function BureauProfile() {
     [t('maritalStatus'), enumLabel('marital_status', s('marital_status'))],
     [t('educationLevel'), joinDot(enumLabel('education_level', s('education_level')), s('degree_title'), s('institution'))],
     [t('profession'), s('profession')],
-    [t('income'), s('income_band')],
+    [t('income'), enumLabel('income_band', s('income_band'))],
     [t('sect'), joinDot(lbl('sect', s('sect')), lbl('caste', s('caste')), lbl('mother_tongue', s('mother_tongue')))],
     [t('city'), joinDot(lbl('city', s('city')), lbl('country', s('country')))],
     [t('fatherOccupation'), s('father_occupation')],

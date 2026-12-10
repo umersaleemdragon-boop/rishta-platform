@@ -1,6 +1,6 @@
 import createIconSet from '@expo/vector-icons/createIconSet';
-import { type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useI18n, type TKey } from '../lib/i18n';
 import { colors, radius, shadow, space, themeFor } from '../lib/theme';
 import glyphs from '../lib/icon-glyphs.json';
@@ -90,7 +90,27 @@ export function Segmented<T extends string>({ value, options, onChange }: {
 }
 
 // Bottom sheet style modal (works on web and native).
+// On the web the phone's Back button closes an open sheet instead of leaving the page.
+function useBackCloses(open: boolean, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !open || typeof window === 'undefined') return;
+    const mark = Math.random();
+    window.history.pushState({ ...(window.history.state ?? {}), zjSheet: mark }, '');
+    let byBack = false;
+    const onPop = () => { byBack = true; close.current(); };
+    window.addEventListener('popstate', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      // closed with the X or by tapping outside: drop the extra history entry again
+      if (!byBack && window.history.state?.zjSheet === mark) window.history.back();
+    };
+  }, [open]);
+}
+
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  useBackCloses(open, onClose);
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />

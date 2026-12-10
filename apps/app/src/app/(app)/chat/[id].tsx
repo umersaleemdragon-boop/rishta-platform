@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Avatar, Icon, Sheet, Tag, type IconName } from '../../../components/kit';
+import { Avatar, EmptyState, Icon, Sheet, Tag, type IconName } from '../../../components/kit';
 import { PhotoViewer } from '../../../components/PhotoViewer';
 import { Banner, Button, ChipSelect, Field, Row } from '../../../components/ui';
 import { ENUM_LABELS, useI18n, type TKey } from '../../../lib/i18n';
@@ -30,6 +30,8 @@ export default function Chat() {
   const [hasFamily, setHasFamily] = useState(false);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sure, setSure] = useState<'end' | 'block' | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'meeting' | 'more' | 'contact' | null>(null);
   const [viewPhotos, setViewPhotos] = useState(false);
@@ -68,15 +70,28 @@ export default function Chat() {
     setPhotos((p.data ?? []) as Access[]); setContacts((c.data ?? []) as Access[]); setMeetings((m.data ?? []) as Meeting[]);
   }, [id]);
 
+  // the newest 500 messages, shown oldest first
+  const loadMsgs = useCallback(async () => {
+    const { data: m, error: e } = await supabase.from('messages').select('id,sender_profile_id,kind,body,created_at')
+      .eq('conversation_id', id).order('created_at', { ascending: false }).limit(500);
+    if (e) throw e;
+    setMsgs(((m ?? []) as Msg[]).reverse());
+  }, [id]);
+
   const load = useCallback(async () => {
-    const { data: c } = await supabase.from('conversations')
-      .select('id,profile_a,profile_b,stage,closed_at,a_confirmed_at,b_confirmed_at').eq('id', id).maybeSingle();
-    setConv(c as Conv | null);
-    const { data: m } = await supabase.from('messages').select('id,sender_profile_id,kind,body,created_at')
-      .eq('conversation_id', id).order('created_at').limit(500);
-    setMsgs((m ?? []) as Msg[]);
-    loadSide();
-  }, [id, loadSide]);
+    setLoadError(null);
+    try {
+      const { data: c, error: e } = await supabase.from('conversations')
+        .select('id,profile_a,profile_b,stage,closed_at,a_confirmed_at,b_confirmed_at').eq('id', id).maybeSingle();
+      if (e) throw e;
+      if (!c) { setLoadError(friendlyError({ message: 'not_found' }, lang)); return; }
+      setConv(c as Conv);
+      await loadMsgs();
+      loadSide();
+    } catch (e) {
+      setLoadError(friendlyError(e as { message?: string }, lang));
+    }
+  }, [id, loadSide, loadMsgs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
@@ -123,6 +138,7 @@ export default function Chat() {
     setText('');
     const ok = await call('send_message', { p_conversation: id, p_from: me.id, p_body: body });
     if (!ok) setText(body);
+    else loadMsgs().catch(() => {}); // in case the live update is missed
   }
 
   async function proposeMeeting() {
@@ -141,6 +157,14 @@ export default function Chat() {
     if (data) { setContact(data as Record<string, unknown>); setSheet('contact'); }
   }
 
+  if (loadError) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <EmptyState icon="chatbubbles-outline" text={loadError}
+          action={<Button title={lang === 'ur' ? 'دوبارہ کوشش کریں' : 'Try again'} onPress={load} />} />
+      </SafeAreaView>
+    );
+  }
   if (!conv || !me) {
     return <SafeAreaView style={styles.safe}><ActivityIndicator color={colors.primary} style={{ marginTop: 80 }} /></SafeAreaView>;
   }
@@ -276,8 +300,23 @@ export default function Chat() {
           options={Object.entries(ENUM_LABELS.report_reason).map(([value, l]) => ({ value, label: l[lang] }))} />
         <Button title={t('report')} variant="secondary" disabled={!reason}
           onPress={async () => { if (other && await call('report_profile', { p_from: me.id, p_target: other.id, p_reason: reason, p_details: null, p_conversation: id }, t('reportSent'))) setSheet(null); }} />
-        {!closed && <Button title={t('endChat')} variant="secondary" onPress={async () => { if (await call('close_conversation', { p_conversation: id, p_by: me.id })) { setSheet(null); load(); } }} />}
-        <Button title={t('block')} variant="danger" onPress={async () => { if (other && await call('block_profile', { p_from: me.id, p_target: other.id })) router.replace('/chats'); }} />
+        {sure && (
+          <Banner kind="error">
+            {sure === 'end'
+              ? (lang === 'ur' ? 'کیا آپ واقعی یہ گفتگو ختم کرنا چاہتے ہیں؟ دوبارہ دبائیں۔' : 'End this chat? Photos and contact sharing stop for both of you. Press again to confirm.')
+              : (lang === 'ur' ? 'کیا آپ واقعی بلاک کرنا چاہتے ہیں؟ وہ آپ کو دوبارہ نہیں دیکھ سکیں گے۔ دوبارہ دبائیں۔' : 'Block this person? You will not see each other again. Press again to confirm.')}
+          </Banner>
+        )}
+        {!closed && <Button title={t('endChat')} variant="secondary" onPress={async () => {
+          if (sure !== 'end') { setSure('end'); return; }
+          setSure(null);
+          if (await call('close_conversation', { p_conversation: id, p_by: me.id })) { setSheet(null); load(); }
+        }} />}
+        <Button title={t('block')} variant="danger" onPress={async () => {
+          if (sure !== 'block') { setSure('block'); return; }
+          setSure(null);
+          if (other && await call('block_profile', { p_from: me.id, p_target: other.id })) router.replace('/chats');
+        }} />
       </Sheet>
 
       <Sheet open={sheet === 'contact'} onClose={() => setSheet(null)} title={t('viewContact')}>

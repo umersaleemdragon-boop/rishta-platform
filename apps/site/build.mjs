@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildSync } from 'esbuild';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = process.argv[2];
@@ -84,7 +85,7 @@ function layout({ title, description, path, nav, body, schema }) {
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${url}">
-<meta property="og:image" content="${SITE}/og-image.png">
+<meta property="og:image" content="${SITE}/og-image.jpg">
 <meta name="twitter:card" content="summary_large_image">
 ${ICON_LINKS}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -146,22 +147,37 @@ const fill = (html) => html
 // Plain ES5 so it runs on any browser.
 const BOOT_GUARD = `<script>(function(){var errs=[],shown=false;
 function show(){if(shown)return;var r=document.getElementById('root');if(r&&r.children.length)return;shown=true;
-var d=document.createElement('div');d.setAttribute('style','position:fixed;left:0;right:0;top:0;bottom:0;z-index:99999;background:#F7F5F0;color:#1C1C1C;font:16px/1.5 Arial,sans-serif;padding:24px;overflow:auto');
+var d=document.createElement('div');d.id='zj-boot';d.setAttribute('style','position:fixed;left:0;right:0;top:0;bottom:0;z-index:99999;background:#F7F5F0;color:#1C1C1C;font:16px/1.5 Arial,sans-serif;padding:24px;overflow:auto');
 d.innerHTML='<div style="max-width:520px;margin:40px auto"><h2 style="color:#1F3A5F;margin:0 0 10px">Zaujyn could not open in this browser</h2><p>Please open <b>zaujyn.com</b> in <b>Google Chrome</b>, and update Chrome from the Play Store.</p><p dir="rtl" style="font-size:18px">زوجین اس براؤزر میں نہیں کھل سکا۔ براہِ کرم zaujyn.com کو گوگل کروم میں کھولیں اور پلے اسٹور سے کروم اپڈیٹ کریں۔</p><p><a href="/check" style="color:#1F3A5F;font-weight:bold">Check this phone</a> &middot; <a href="/" style="color:#1F3A5F">Home</a></p><p style="font-size:12px;color:#5F6368;word-break:break-all"></p></div>';
 d.getElementsByTagName('p')[3].appendChild(document.createTextNode(errs.slice(0,3).join(' | ')+' | '+navigator.userAgent));
 document.body.appendChild(d);}
-window.addEventListener('error',function(e){var m=(e&&e.message)||(e&&e.target&&e.target.src?'could not load '+e.target.src.split('/').pop():'');if(m)errs.push(m);if(/SyntaxError|Unexpected/.test(m))setTimeout(show,1500);},true);
-setTimeout(show,25000);})();</script>`;
+window.addEventListener('error',function(e){var m=(e&&e.message)||(e&&e.target&&e.target.src?'could not load '+e.target.src.split('/').pop():'');if(m)errs.push(m);if(/SyntaxError|Unexpected/.test(m))setTimeout(show,1500);else if(m)setTimeout(show,20000);},true);
+setInterval(function(){var r=document.getElementById('root'),o=document.getElementById('zj-boot');if(o&&r&&r.children.length)o.parentNode.removeChild(o);},1000);
+setTimeout(function(){if(errs.length)show();},90000);})();</script>`;
 
 // 1. the app shell moves aside; "/" becomes the public home page
 const shell = join(out, 'index.html');
 if (existsSync(shell) && readFileSync(shell, 'utf8').includes('_expo')) renameSync(shell, join(out, 'app.html'));
 if (!existsSync(join(out, 'app.html'))) { console.error('app.html missing: run expo export first'); process.exit(1); }
+// Polyfills for older phones live in their own file; a tiny ES5 check loads it only when the
+// browser is missing something, so up-to-date phones don't download it (~24 KB compressed).
+const poly = buildSync({ entryPoints: [join(here, '../app/src/polyfills.ts')], bundle: true, minify: true, write: false,
+  target: 'es2015', format: 'iife', logLevel: 'error' }).outputFiles[0].contents;
+const polyName = `polyfills-${createHash('sha256').update(poly).digest('hex').slice(0, 16)}.js`;
+mkdirSync(join(out, '_expo/static/js/web'), { recursive: true });
+writeFileSync(join(out, '_expo/static/js/web', polyName), poly);
+const POLY_LOADER = `<script>(function(){var ok=false;try{var A=Array.prototype,S=String.prototype,O=Object,P=Promise;
+ok=!!(A.at&&A.flat&&A.flatMap&&A.includes&&A.findLast&&A.findLastIndex&&A.toReversed&&A.toSorted&&A.toSpliced&&A['with']&&Uint8Array.prototype.at
+&&O.entries&&O.values&&O.fromEntries&&O.hasOwn&&O.groupBy&&Map.groupBy&&S.at&&S.padStart&&S.padEnd&&S.trimStart&&S.trimEnd&&S.matchAll&&S.replaceAll
+&&P.prototype['finally']&&P.allSettled&&P.any&&P.withResolvers&&typeof AggregateError==='function'&&typeof globalThis==='object'
+&&typeof queueMicrotask==='function'&&typeof structuredClone==='function'&&typeof Symbol==='function'&&('description' in Symbol.prototype)
+&&new Error('x',{cause:1}).cause===1&&window.crypto&&crypto.randomUUID&&window.AbortSignal&&AbortSignal.timeout&&AbortSignal.any);}catch(e){ok=false;}
+if(!ok)document.write('<script src="/_expo/static/js/web/${polyName}"><\\/script>');})();</script>`.replace(/\n/g, '');
 // keep the app out of search results
 const appHtml = readFileSync(join(out, 'app.html'), 'utf8');
 if (!appHtml.includes('noindex')) {
   writeFileSync(join(out, 'app.html'), appHtml
-    .replace('<head>', '<head><meta name="robots" content="noindex">' + BOOT_GUARD)
+    .replace('<head>', '<head><meta name="robots" content="noindex">' + BOOT_GUARD + POLY_LOADER)
     .replace(/<link rel="icon"[^>]*>/, ICON_LINKS.replace(/\n/g, '')));
 }
 
@@ -236,6 +252,12 @@ const headers = `/*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Resource-Policy: same-site
   X-Permitted-Cross-Domain-Policies: none
+
+/_expo/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
 
 /check
   ! Content-Security-Policy

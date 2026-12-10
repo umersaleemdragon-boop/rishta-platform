@@ -1,10 +1,14 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { type ComponentProps, type ReactNode } from 'react';
+import createIconSet from '@expo/vector-icons/createIconSet';
+import { type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useI18n, type TKey } from '../lib/i18n';
 import { colors, radius, shadow, space, themeFor } from '../lib/theme';
+import glyphs from '../lib/icon-glyphs.json';
 
-export type IconName = ComponentProps<typeof Ionicons>['name'];
+// Only the Ionicons the app uses (~25 KB instead of ~380 KB). To add an icon, use it in code and
+// run `python3 apps/app/scripts/make_icons.py`; TypeScript rejects names missing from the subset.
+export type IconName = keyof typeof glyphs;
+export const Ionicons = createIconSet(glyphs, 'zicons', require('../../assets/fonts/zicons.ttf'));
 export const Icon = ({ name, size = 20, color = colors.primary }: { name: IconName; size?: number; color?: string }) =>
   <Ionicons name={name} size={size} color={color} />;
 

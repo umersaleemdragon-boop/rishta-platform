@@ -1,3 +1,2 @@
-// App entry: polyfills for older browsers first, then the app itself.
-import './src/polyfills';
+// App entry. Polyfills for older phones are loaded separately, only when needed (see apps/site/build.mjs).
 import 'expo-router/entry';

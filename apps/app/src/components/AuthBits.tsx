@@ -1,8 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { signInWithGoogle } from '../lib/authFlows';
 import { useI18n } from '../lib/i18n';
+import { Ionicons } from './kit';
 import { googleLoginEnabled } from '../lib/supabase';
 import { colors, radius, space } from '../lib/theme';
 

@@ -81,13 +81,13 @@ export function VerificationCard({ profileId, forClient }: { profileId: string; 
         action={s.cnic?.status === 'pending' ? null : <Button title={rejected(s.cnic) ? tr('Try again', 'دوبارہ کوشش کریں') : tr('Upload CNIC', 'شناختی کارڈ اپلوڈ کریں')} variant="secondary" onPress={() => router.push(`/profile/${profileId}/verify`)} testID="ver-cnic" />} />
 
       <Step icon="shield-checkmark-outline" title={tr('3. Bureau interview (highest badge)', '3۔ بیورو انٹرویو (سب سے اعلیٰ بیج)')}
-        help={tr('A short interview with the Zaujyn bureau team — at our office, by video call or by phone.', 'زوجین بیورو ٹیم کے ساتھ مختصر انٹرویو — ہمارے دفتر میں، ویڈیو کال یا فون پر۔')}
+        help={tr('A short interview with the Zaujyn bureau team — at our office, by video call or by phone. Free for now.', 'زوجین بیورو ٹیم کے ساتھ مختصر انٹرویو — ہمارے دفتر میں، ویڈیو کال یا فون پر۔ فی الحال مفت۔')}
         done={rank >= 3}
         pending={s.bureau?.status === 'pending' ? tr(`Requested (${modeText(s.bureau.mode)}). Our team will call to fix a time.`, `درخواست بھیج دی گئی (${modeText(s.bureau.mode)})۔ ہماری ٹیم وقت طے کرنے کے لیے فون کرے گی۔`) : null}
         problem={rejected(s.bureau) ? tr(`Not completed${s.bureau?.note ? `: ${s.bureau.note}` : ''}. You can ask again.`, `مکمل نہیں ہوا${s.bureau?.note ? `: ${s.bureau.note}` : ''}۔ آپ دوبارہ درخواست دے سکتے ہیں۔`) : null}
         action={s.bureau?.status === 'pending'
           ? <Button title={tr('Cancel request', 'درخواست منسوخ کریں')} variant="ghost" loading={busy} onPress={cancel} />
-          : !form ? <Button title={tr('Request interview', 'انٹرویو کی درخواست')} onPress={() => setForm(true)} testID="ver-bureau" /> : null} />
+          : !form ? <Button title={tr('Request free interview', 'مفت انٹرویو کی درخواست')} onPress={() => setForm(true)} testID="ver-bureau" /> : null} />
 
       {form && rank < 3 && s.bureau?.status !== 'pending' && (
         <View style={styles.form}>

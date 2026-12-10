@@ -9,6 +9,7 @@ import { colors } from '../../../lib/theme';
 
 type Req = {
   id: string; profile_id: string; level: string; cnic_front_path: string | null; cnic_back_path: string | null; selfie_path: string | null;
+  interview_mode: string | null; contact_phone: string | null; request_note: string | null;
   created_at: string; profiles: { first_name: string; public_code: string; date_of_birth: string; gender: string } | null;
 };
 
@@ -45,18 +46,18 @@ export default function Verifications() {
       p_request: sel.id, p_approve: approve, p_cnic_number: approve ? cnic : null, p_note: note || null });
     if (error) { setMsg({ kind: 'error', text: error.message === 'cnic_already_registered'
       ? 'This CNIC is already linked to another profile — likely a duplicate or fake account.' : error.message }); return; }
-    setMsg({ kind: 'success', text: approve ? 'Verified — CNIC badge added.' : 'Rejected — member notified.' });
+    setMsg({ kind: 'success', text: approve ? (sel.level === 'bureau' ? 'Done — Bureau verified badge added.' : 'Verified — CNIC badge added.') : 'Rejected — member notified.' });
     load();
   }
 
   return (
     <>
-      <PageTitle title="CNIC checks" sub="Compare the CNIC with the selfie and the profile. Only a scrambled CNIC number is stored." />
+      <PageTitle title="Verification checks" sub="CNIC: compare the CNIC with the selfie and the profile (only a scrambled CNIC number is stored). Interview: call the number, interview the person, then mark it done." />
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
-      {rows.length === 0 ? <EmptyState icon="card-outline" text="No CNIC checks waiting." /> : (
+      {rows.length === 0 ? <EmptyState icon="card-outline" text="No verification checks waiting." /> : (
         <Split
           left={rows.map((r) => (
-            <QueueItem key={r.id} title={`${r.profiles?.first_name ?? '?'} · ${r.profiles?.public_code ?? ''}`}
+            <QueueItem key={r.id} title={`${r.level === 'bureau' ? '🎥 Interview' : '🪪 CNIC'} · ${r.profiles?.first_name ?? '?'} · ${r.profiles?.public_code ?? ''}`}
               sub={`${r.profiles?.gender ?? ''} · born ${r.profiles?.date_of_birth ?? '?'}`} selected={sel?.id === r.id} onPress={() => setSel(r)}
               right={new Date(r.created_at).toLocaleDateString()} />
           ))}
@@ -71,12 +72,27 @@ export default function Verifications() {
                   </View>
                 ))}
               </Row>
-              <Field label="CNIC number as printed (13 digits)" required value={cnic} onChangeText={setCnic} keyboardType="number-pad" placeholder="35202-1234567-1" />
-              <Field label="Note (optional, shown to member if rejected)" value={note} onChangeText={setNote} />
-              <Row>
-                <Button title="Verify" onPress={() => decide(true)} disabled={cnic.replace(/\D/g, '').length !== 13} />
-                <Button title="Reject" variant="secondary" onPress={() => decide(false)} />
-              </Row>
+              {sel.level === 'bureau' ? (
+                <>
+                  <KV k="Interview" v={sel.interview_mode === 'in_person' ? 'At the office' : sel.interview_mode === 'video' ? 'Video call' : 'Phone call'} />
+                  <KV k="Call on" v={sel.contact_phone ?? '—'} />
+                  {sel.request_note ? <KV k="Note" v={sel.request_note} /> : null}
+                  <Field label="Note (optional, shown to member if rejected)" value={note} onChangeText={setNote} />
+                  <Row>
+                    <Button title="Interview done — mark Bureau verified" onPress={() => decide(true)} />
+                    <Button title="Reject" variant="secondary" onPress={() => decide(false)} />
+                  </Row>
+                </>
+              ) : (
+                <>
+                  <Field label="CNIC number as printed (13 digits)" required value={cnic} onChangeText={setCnic} keyboardType="number-pad" placeholder="35202-1234567-1" />
+                  <Field label="Note (optional, shown to member if rejected)" value={note} onChangeText={setNote} />
+                  <Row>
+                    <Button title="Verify" onPress={() => decide(true)} disabled={cnic.replace(/\D/g, '').length !== 13} />
+                    <Button title="Reject" variant="secondary" onPress={() => decide(false)} />
+                  </Row>
+                </>
+              )}
             </Panel>
           )}
         />

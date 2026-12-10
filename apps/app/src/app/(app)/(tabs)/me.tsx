@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar, Icon, Tag } from '../../../components/kit';
 import { RemovedByBureauNotice } from '../../../components/RemovedByBureauNotice';
 import { TopBar } from '../../../components/TopBar';
+import { VerificationCard } from '../../../components/VerificationCard';
 import { Banner, Button, Card, Field, H1, H2, P, Row, Screen, YesNo } from '../../../components/ui';
 import { useAuth } from '../../../lib/auth';
 import { useI18n, useTr, type TKey } from '../../../lib/i18n';
@@ -69,6 +70,8 @@ export default function Me() {
           <Text style={styles.staffText}>{tr('Your profile is managed by your marriage bureau', 'آپ کا پروفائل آپ کا میرج بیورو سنبھالتا ہے')}</Text>
           <Text style={styles.clientHelp}>{tr('The bureau finds rishtas and talks to families for you. Here you can keep your details and photos up to date. To use Zaujyn yourself, create a separate account with another email.',
             'بیورو آپ کے لیے رشتے ڈھونڈتا اور خاندانوں سے بات کرتا ہے۔ یہاں آپ اپنی معلومات اور تصاویر اپ ڈیٹ رکھ سکتے ہیں۔ خود زوجین استعمال کرنے کے لیے کسی اور ای میل سے الگ اکاؤنٹ بنائیں۔')}</Text>
+          <Text style={styles.clientHelp}>{tr('To get your profile verified (CNIC or interview), ask your bureau — they can apply for you.',
+            'پروفائل کی تصدیق (شناختی کارڈ یا انٹرویو) کے لیے اپنے بیورو سے کہیں — وہ آپ کی طرف سے درخواست دے سکتا ہے۔')}</Text>
         </View>
       )}
 
@@ -90,6 +93,8 @@ export default function Me() {
           </View>
         </Card>
       )}
+
+      {active && !client && <VerificationCard profileId={active.id} />}
 
       {active && !client && (
         <Card>
@@ -119,15 +124,7 @@ export default function Me() {
             <View style={{ flexGrow: 1 }}><Button title={p.status === 'draft' ? t('continueProfile') : t('edit')} onPress={() => router.push(`/profile/${p.id}/edit`)} /></View>
             {!client && <View style={{ flexGrow: 1 }}><Button title={t('manageGuardians')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/guardians`)} /></View>}
           </Row>
-          <Row>
-            <View style={{ flexGrow: 1 }}><Button title={t('myPhotos')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/photos`)} /></View>
-            {!client && p.verification_level === 'none' && (
-              <View style={{ flexGrow: 1 }}><Button title={t('phBtn')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/phone`)} /></View>
-            )}
-          </Row>
-          {!client && p.verification_level !== 'cnic' && p.verification_level !== 'bureau' && (
-            <Button title={t('getVerified')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/verify`)} />
-          )}
+          <Button title={t('myPhotos')} variant="secondary" onPress={() => router.push(`/profile/${p.id}/photos`)} />
           {profiles.length > 1 && active?.id !== p.id && (
             <Button title={`${t('activeProfile')}: ${p.first_name}`} variant="ghost" onPress={() => setActiveId(p.id)} />
           )}

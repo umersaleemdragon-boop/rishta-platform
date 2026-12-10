@@ -9,7 +9,7 @@ import { Icon, type IconName } from './kit';
 export const NAV: { href: string; label: string; icon: IconName; roles: string[] }[] = [
   { href: '/admin', label: 'Dashboard', icon: 'grid-outline', roles: ['super_admin', 'verifier', 'matchmaker', 'accountant'] },
   { href: '/admin/approvals', label: 'Approvals', icon: 'checkmark-done-outline', roles: ['super_admin', 'verifier'] },
-  { href: '/admin/verifications', label: 'CNIC checks', icon: 'card-outline', roles: ['super_admin', 'verifier'] },
+  { href: '/admin/verifications', label: 'Verifications', icon: 'card-outline', roles: ['super_admin', 'verifier'] },
   { href: '/admin/photos', label: 'Photo checks', icon: 'images-outline', roles: ['super_admin', 'verifier'] },
   { href: '/admin/phones', label: 'Phone checks', icon: 'logo-whatsapp', roles: ['super_admin', 'verifier'] },
   { href: '/admin/payments', label: 'Payments', icon: 'cash-outline', roles: ['super_admin', 'accountant'] },

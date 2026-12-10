@@ -12,6 +12,7 @@ export const ERROR_MESSAGES: Record<string, { en: string; ur: string }> = {
   already_connected: { en: 'You are already connected — open the chat.', ur: 'آپ پہلے سے منسلک ہیں — چیٹ کھولیں۔' },
   conversation_closed: { en: 'This conversation has ended.', ur: 'یہ گفتگو ختم ہو چکی ہے۔' },
   already_requested: { en: 'You have already sent this request.', ur: 'آپ یہ درخواست پہلے ہی بھیج چکے ہیں۔' },
+  already_verified: { en: 'This profile is already verified.', ur: 'یہ پروفائل پہلے سے تصدیق شدہ ہے۔' },
   photo_access_required: { en: 'Photos are private until the person approves your request.', ur: 'تصاویر منظوری کے بعد ہی دکھائی دیں گی۔' },
   contact_not_shared: { en: 'Contact details are shared only after approval.', ur: 'رابطہ تفصیلات منظوری کے بعد ہی ملیں گی۔' },
   duplicate_transaction: { en: 'This transaction ID / receipt has already been used.', ur: 'یہ ٹرانزیکشن آئی ڈی / رسید پہلے استعمال ہو چکی ہے۔' },

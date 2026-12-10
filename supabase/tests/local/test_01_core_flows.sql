@@ -965,6 +965,26 @@ begin
   perform test.logout();
   delete from public.profile_photos where profile_id = v_ay and storage_path = v_ay::text || '/dp.jpg';
 
+  -- bureau asks Zaujyn to verify its client by interview
+  perform test.login(c1);
+  assert (public.verification_status(v_ay) ->> 'bureau') is null, 'no bureau request yet';
+  perform test.throws(format('select public.request_bureau_verification(%L, %L, %L)', v_ay, 'zoom', '03001234567'), 'invalid_input');
+  perform test.throws(format('select public.request_bureau_verification(%L, %L, %L)', v_ay, 'video', '123'), 'invalid_input');
+  v := to_jsonb(public.request_bureau_verification(v_ay, 'video', '0300 1234567', 'Evenings please'));
+  perform test.throws(format('select public.request_bureau_verification(%L, %L, %L)', v_ay, 'video', '03001234567'), 'already_requested');
+  assert public.verification_status(v_ay) #>> '{bureau,status}' = 'pending' and public.verification_status(v_ay) #>> '{bureau,mode}' = 'video', 'status pending';
+  perform public.cancel_bureau_verification(v_ay);
+  assert public.verification_status(v_ay) #>> '{bureau,status}' = 'rejected', 'cancelled';
+  v := to_jsonb(public.request_bureau_verification(v_ay, 'in_person', '03001234567'));
+  perform test.login(c2);
+  perform test.throws(format('select public.request_bureau_verification(%L, %L, %L)', v_ay, 'video', '03001234567'), 'not_authorized');
+  perform test.throws(format('select public.verification_status(%L)', v_ay), 'not_authorized');
+  perform test.login(test.id('verifier'));
+  perform public.admin_review_verification((v #>> '{}')::uuid, true);
+  assert (select verification_level from public.profiles where id = v_ay) = 'bureau', 'bureau verified after interview';
+  perform test.login(c1);
+  perform test.throws(format('select public.request_bureau_verification(%L, %L, %L)', v_ay, 'video', '03001234567'), 'already_verified');
+
   -- suspension cuts access
   perform test.login(test.id('admin'));
   perform public.admin_set_bureau_status(v_b, 'suspended');

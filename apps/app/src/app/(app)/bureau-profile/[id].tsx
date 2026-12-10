@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 import { Avatar, BureauTag, GenderCard, Tag, VerificationTags } from '../../../components/kit';
 import { TopBar } from '../../../components/TopBar';
+import { VerificationCard } from '../../../components/VerificationCard';
 import { Banner, Button, Card, ChipSelect, Field, H2, P, Row, Screen } from '../../../components/ui';
 import { heightText, joinDot, useLabels } from '../../../lib/format';
 import { useI18n, useTr, type TKey } from '../../../lib/i18n';
@@ -121,6 +122,7 @@ export default function BureauProfile() {
           <View style={{ flex: 1 }}><Button title={t('myPhotos')} variant="secondary" onPress={() => router.push(`/profile/${d.id}/photos`)} /></View>
         </Row>
       )}
+      {d.is_mine && <VerificationCard profileId={d.id} forClient />}
 
       <Card>
         <H2>{tr('Contact', 'رابطہ')}</H2>

@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform, Text } from 'react-native';
-import { ageFromDob, PageTitle, Panel, QueueItem, Split } from '../../../components/admin';
+import { adminError, ageFromDob, OwnHiddenNote, ownProfileIds, PageTitle, Panel, QueueItem, Split } from '../../../components/admin';
 import { AdminProfileCard } from '../../../components/AdminProfile';
 import { EmptyState } from '../../../components/kit';
 import { Banner, Button, Field, Row } from '../../../components/ui';
@@ -11,6 +11,7 @@ import { colors } from '../../../lib/theme';
 
 export default function Approvals() {
   const [queue, setQueue] = useState<Profile[]>([]);
+  const [hidden, setHidden] = useState(0);
   const [sel, setSel] = useState(0);
   const [prefs, setPrefs] = useState<Record<string, unknown> | null>(null);
   const [note, setNote] = useState('');
@@ -18,8 +19,14 @@ export default function Approvals() {
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('profiles').select('*').eq('status', 'pending_review').order('updated_at');
-    setQueue((data ?? []) as Profile[]);
+    const [{ data }, own] = await Promise.all([
+      supabase.from('profiles').select('*').eq('status', 'pending_review').order('updated_at'),
+      ownProfileIds(),
+    ]);
+    const all = (data ?? []) as Profile[];
+    const list = all.filter((p) => !own.has(p.id));
+    setHidden(all.length - list.length);
+    setQueue(list);
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -36,7 +43,7 @@ export default function Approvals() {
     setBusy(true); setMsg(null);
     const { error } = await supabase.rpc('admin_review_profile', { p_profile: cur.id, p_approve: approve, p_note: approve ? null : note.trim() });
     setBusy(false);
-    if (error) { setMsg({ kind: 'error', text: error.message }); return; }
+    if (error) { setMsg({ kind: 'error', text: adminError(error.message) }); return; }
     setMsg({ kind: 'success', text: `${cur.first_name} (${cur.public_code}) ${approve ? 'approved' : 'sent back'}.` });
     load();
   }, [cur, note, load]);
@@ -63,6 +70,7 @@ export default function Approvals() {
   return (
     <>
       <PageTitle title="Profile approvals" sub="New and edited profiles · shortcuts on a computer: ↑ ↓ move · A approve · S send back" />
+      <OwnHiddenNote count={hidden} />
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
       {queue.length === 0 ? <EmptyState icon="checkmark-done-circle-outline" text="All caught up — no profiles waiting." /> : (
         <Split

@@ -1,7 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Image, Text, View } from 'react-native';
-import { KV, PageTitle, Panel, QueueItem, Split } from '../../../components/admin';
+import { adminError, KV, OwnHiddenNote, ownProfileIds, PageTitle, Panel, QueueItem, Split } from '../../../components/admin';
 import { EmptyState } from '../../../components/kit';
 import { Banner, Button, Field, Row } from '../../../components/ui';
 import { supabase } from '../../../lib/supabase';
@@ -15,6 +15,7 @@ type Req = {
 
 export default function Verifications() {
   const [rows, setRows] = useState<Req[]>([]);
+  const [hidden, setHidden] = useState(0);
   const [sel, setSel] = useState<Req | null>(null);
   const [imgs, setImgs] = useState<{ label: string; url: string }[]>([]);
   const [cnic, setCnic] = useState('');
@@ -22,10 +23,15 @@ export default function Verifications() {
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('verification_requests')
-      .select('*, profiles(first_name, public_code, date_of_birth, gender)').eq('status', 'pending').order('created_at');
+    const [{ data, error }, own] = await Promise.all([
+      supabase.from('verification_requests')
+        .select('*, profiles(first_name, public_code, date_of_birth, gender)').eq('status', 'pending').order('created_at'),
+      ownProfileIds(),
+    ]);
     if (error) setMsg({ kind: 'error', text: error.message });
-    const list = (data ?? []) as Req[];
+    const all = (data ?? []) as Req[];
+    const list = all.filter((r) => !own.has(r.profile_id));
+    setHidden(all.length - list.length);
     setRows(list); setSel(list[0] ?? null);
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -45,7 +51,7 @@ export default function Verifications() {
     const { error } = await supabase.rpc('admin_review_verification', {
       p_request: sel.id, p_approve: approve, p_cnic_number: approve ? cnic : null, p_note: note || null });
     if (error) { setMsg({ kind: 'error', text: error.message === 'cnic_already_registered'
-      ? 'This CNIC is already linked to another profile — likely a duplicate or fake account.' : error.message }); return; }
+      ? 'This CNIC is already linked to another profile — likely a duplicate or fake account.' : adminError(error.message) }); return; }
     setMsg({ kind: 'success', text: approve ? (sel.level === 'bureau' ? 'Done — Bureau verified badge added.' : 'Verified — CNIC badge added.') : 'Rejected — member notified.' });
     load();
   }
@@ -53,6 +59,7 @@ export default function Verifications() {
   return (
     <>
       <PageTitle title="Verification checks" sub="CNIC: compare the CNIC with the selfie and the profile (only a scrambled CNIC number is stored). Interview: call the number, interview the person, then mark it done." />
+      <OwnHiddenNote count={hidden} />
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
       {rows.length === 0 ? <EmptyState icon="card-outline" text="No verification checks waiting." /> : (
         <Split

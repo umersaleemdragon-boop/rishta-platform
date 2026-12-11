@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { PageTitle } from '../../../components/admin';
+import { adminError, OwnHiddenNote, ownProfileIds, PageTitle } from '../../../components/admin';
 import { EmptyState } from '../../../components/kit';
 import { Banner, Button, Row } from '../../../components/ui';
 import { supabase } from '../../../lib/supabase';
@@ -13,14 +13,20 @@ type P = { id: string; profile_id: string; storage_path: string; created_at: str
 // Every member photo is checked here before anyone else can ever see it.
 export default function PhotoQueue() {
   const [rows, setRows] = useState<P[]>([]);
+  const [hidden, setHidden] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('profile_photos')
-      .select('id,profile_id,storage_path,created_at,profiles(first_name,public_code,gender)').eq('status', 'pending').order('created_at').limit(60);
+    const [{ data, error }, own] = await Promise.all([
+      supabase.from('profile_photos')
+        .select('id,profile_id,storage_path,created_at,profiles(first_name,public_code,gender)').eq('status', 'pending').order('created_at').limit(60),
+      ownProfileIds(),
+    ]);
     if (error) { setMsg(error.message); return; }
-    const list = (data ?? []) as unknown as P[];
+    const all = (data ?? []) as unknown as P[];
+    const list = all.filter((r) => !own.has(r.profile_id));
+    setHidden(all.length - list.length);
     // staff may read the private bucket; links last 5 minutes
     const { data: signed } = list.length
       ? await supabase.storage.from('profile-photos').createSignedUrls(list.map((r) => r.storage_path), 300)
@@ -39,12 +45,13 @@ export default function PhotoQueue() {
     setBusy(r.id);
     const { error } = await supabase.rpc('admin_review_photo', { p_photo: r.id, p_approve: approve });
     setBusy(null);
-    if (error) setMsg(error.message); else setRows((x) => x.filter((y) => y.id !== r.id));
+    if (error) setMsg(adminError(error.message)); else setRows((x) => x.filter((y) => y.id !== r.id));
   }
 
   return (
     <>
       <PageTitle title="Photo checks" sub="Approve only real, decent photos of the candidate — no group photos, no other people, no contact details" />
+      <OwnHiddenNote count={hidden} />
       {msg && <Banner kind="error">{msg}</Banner>}
       {rows.length === 0 ? <EmptyState icon="images-outline" text="No photos waiting." /> : (
         <View style={styles.grid}>

@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { KV, PageTitle, Panel } from '../../../../components/admin';
+import { adminError, KV, PageTitle, Panel } from '../../../../components/admin';
 import { AdminProfileCard } from '../../../../components/AdminProfile';
 import { Tag } from '../../../../components/kit';
 import { Banner, Button, ChipSelect, Field, Row } from '../../../../components/ui';
@@ -44,7 +44,7 @@ export default function AdminMember() {
   async function run(fn: string, args: Record<string, unknown>, ok: string) {
     setMsg(null);
     const { error } = await supabase.rpc(fn, args);
-    if (error) setMsg({ kind: 'error', text: error.message }); else { setMsg({ kind: 'success', text: ok }); load(); }
+    if (error) setMsg({ kind: 'error', text: adminError(error.message) }); else { setMsg({ kind: 'success', text: ok }); load(); }
   }
   async function addNote() {
     const { data: u } = await supabase.auth.getUser();

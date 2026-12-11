@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { PageTitle, Panel } from '../../../components/admin';
+import { adminError, OwnHiddenNote, ownProfileIds, PageTitle, Panel } from '../../../components/admin';
 import { EmptyState } from '../../../components/kit';
 import { Banner, Button, Field, Row } from '../../../components/ui';
 import { maskedPhone } from '../../../lib/phone';
@@ -17,15 +17,22 @@ type Req = {
 // received, check the sender's number ends with the same 4 digits, and confirm.
 export default function PhoneChecks() {
   const [rows, setRows] = useState<Req[]>([]);
+  const [hidden, setHidden] = useState(0);
   const [code, setCode] = useState('');
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('phone_verifications')
-      .select('id,profile_id,phone_digits,code,created_at,profiles(first_name,public_code)')
-      .eq('status', 'pending').order('created_at').limit(200);
+    const [{ data, error }, own] = await Promise.all([
+      supabase.from('phone_verifications')
+        .select('id,profile_id,phone_digits,code,created_at,profiles(first_name,public_code)')
+        .eq('status', 'pending').order('created_at').limit(200),
+      ownProfileIds(),
+    ]);
     if (error) setMsg({ kind: 'error', text: error.message });
-    setRows((data ?? []) as unknown as Req[]);
+    const all = (data ?? []) as unknown as Req[];
+    const list = all.filter((r) => !own.has(r.profile_id));
+    setHidden(all.length - list.length);
+    setRows(list);
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -45,6 +52,7 @@ export default function PhoneChecks() {
     <>
       <PageTitle title="Phone checks"
         sub="Type the code from the WhatsApp message. Verify only if the code matches AND the sender's number ends with the same 4 digits." />
+      <OwnHiddenNote count={hidden} />
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
       <Panel>
         <Field label="Code received on WhatsApp" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6}

@@ -3,6 +3,7 @@ import { type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, space } from '../lib/theme';
+import { supabase } from '../lib/supabase';
 import { Icon, type IconName } from './kit';
 
 // Staff-only admin panel (English). Every action is also enforced in the database.
@@ -142,3 +143,25 @@ const styles = StyleSheet.create({
   itemSub: { fontSize: 13, color: colors.muted, marginTop: 2 },
   flag: { fontSize: 12.5, fontWeight: '700', color: '#8A3A12', marginTop: 6 },
 });
+
+// Staff who also run a bureau may not review their own bureau's profiles (the database refuses).
+// The queues leave those items out so another staff member handles them.
+export async function ownProfileIds(): Promise<Set<string>> {
+  const { data } = await supabase.rpc('staff_own_profile_ids');
+  return new Set(((data ?? []) as unknown[]).map(String));
+}
+
+export function adminError(message: string): string {
+  return message.includes('own_bureau_profile')
+    ? 'This profile belongs to your own bureau. Another staff member must check it.'
+    : message;
+}
+
+export function OwnHiddenNote({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <Text style={{ color: colors.muted, fontSize: 13 }}>
+      {count === 1 ? '1 item' : `${count} items`} from your own bureau {count === 1 ? 'is' : 'are'} not shown. Another staff member will check {count === 1 ? 'it' : 'them'}.
+    </Text>
+  );
+}

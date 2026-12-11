@@ -1124,5 +1124,31 @@ begin
   assert exists (select 1 from public.profiles where photos_public_changed_by = v_owner and photos_public_changed_at is not null), 'consent change recorded';
 end $$;
 
+-- staff who run a bureau can't review their own bureau's profiles
+do $$ declare v_owner uuid; v_mine uuid; begin
+  select user_id into v_owner from public.bureau_members where role = 'owner' and is_active order by created_at limit 1;
+  select p.id into v_mine from public.profiles p join public.bureau_members bm on bm.bureau_id = p.bureau_id
+   where bm.user_id = v_owner limit 1;
+  insert into public.staff_members (user_id, role, display_name) values (v_owner, 'verifier', 'Bureau owner');
+  perform test.login(v_owner);
+  assert (select count(*) from public.staff_own_profile_ids() x where x = v_mine) = 1, 'own bureau profiles listed';
+  assert (select count(*) from public.staff_own_profile_ids() x where x = test.id('ali')) = 0, 'other profiles not listed';
+  perform test.throws(format('select public.admin_mark_bureau_verified(%L)', v_mine), 'own_bureau_profile');
+  perform test.throws(format('select public.admin_set_profile_status(%L, ''suspended'')', v_mine), 'own_bureau_profile');
+  perform test.logout();
+  insert into public.verification_requests (profile_id, level, status, submitted_by) values (v_mine, 'bureau', 'pending', v_owner);
+  perform test.login(v_owner);
+  perform test.throws(format('select public.admin_review_verification(%L, true)',
+    (select id from public.verification_requests where profile_id = v_mine and status = 'pending' limit 1)), 'own_bureau_profile');
+  -- other members' profiles still work
+  perform public.admin_mark_bureau_verified(test.id('ali'));
+  -- another verifier can check the bureau's profile
+  perform test.login(test.id('verifier'));
+  assert (select count(*) from public.staff_own_profile_ids()) = 0, 'verifier has no own profiles';
+  perform public.admin_mark_bureau_verified(v_mine);
+  perform test.logout();
+  assert (select verification_level from public.profiles where id = v_mine) = 'bureau', 'other verifier approved it';
+end $$;
+
 \echo '>>> all core flow tests passed'
 rollback;

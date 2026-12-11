@@ -3,9 +3,9 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { useTr } from '../lib/i18n';
 import { money, shopError, STATUS_LABEL, type OrderStatus, type OrderView } from '../lib/shop';
 import { supabase } from '../lib/supabase';
-import { colors, radius, space } from '../lib/theme';
+import { colors, space } from '../lib/theme';
 import { Icon } from './kit';
-import { StatusPill, shopColors } from './shop';
+import { S, ShopButton, StatusPill } from './shop';
 import { SumRow } from './ShopCart';
 import { Banner, Button } from './ui';
 
@@ -51,7 +51,7 @@ export function OrderDetails({ o, onChange }: { o: OrderView; onChange: (o: Orde
         {o.tracking_no ? (
           <View style={styles.track}>
             <Text style={{ color: colors.text, fontWeight: '700' }}>{o.courier ?? tr('Courier', 'کورئیر')} · {o.tracking_no}</Text>
-            {o.tracking_url && <Button variant="secondary" title={tr('Track parcel', 'پارسل ٹریک کریں')} onPress={() => Linking.openURL(o.tracking_url!)} />}
+            {o.tracking_url && <ShopButton kind="cart" title={tr('Track parcel', 'پارسل ٹریک کریں')} onPress={() => Linking.openURL(o.tracking_url!)} />}
           </View>
         ) : null}
       </View>
@@ -80,11 +80,11 @@ export function OrderDetails({ o, onChange }: { o: OrderView; onChange: (o: Orde
 }
 
 const styles = StyleSheet.create({
-  box: { backgroundColor: '#fff', borderRadius: radius.lg, padding: space(4), gap: space(2), borderWidth: 1, borderColor: '#EFE7DA' },
-  no: { fontSize: 20, fontWeight: '800', color: shopColors.maroon, letterSpacing: 0.5 },
+  box: { backgroundColor: '#fff', borderRadius: 8, padding: space(4), gap: space(2), borderWidth: 1, borderColor: '#E3E6E6' },
+  no: { fontSize: 20, fontWeight: '800', color: S.text, letterSpacing: 0.5 },
   muted: { color: colors.muted, fontSize: 13.5 },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  dotOn: { backgroundColor: colors.success, borderColor: colors.success },
+  dotOn: { backgroundColor: S.ok, borderColor: S.ok },
   step: { color: colors.muted, fontSize: 14 },
-  track: { gap: space(2), backgroundColor: shopColors.soft, borderRadius: radius.md, padding: space(3), marginTop: space(1) },
+  track: { gap: space(2), backgroundColor: S.soft, borderRadius: 6, padding: space(3), marginTop: space(1) },
 });

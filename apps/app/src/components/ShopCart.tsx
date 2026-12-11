@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { PRODUCT_COLUMNS, useCart, type ShopProduct, type ShopSettings } from '../lib/shop';
 import { supabase } from '../lib/supabase';
-import { colors, space } from '../lib/theme';
-import { shopColors } from './shop';
+import { S } from './shop';
 
 // Loads the products in the cart and drops anything no longer for sale.
 export function useCartProducts() {
@@ -31,9 +30,9 @@ export function useCartProducts() {
 
 export function SumRow({ k, v, bold }: { k: string; v: string; bold?: boolean }) {
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space(3) }}>
-      <Text style={[{ color: colors.muted, fontSize: 15 }, bold && { color: colors.text, fontWeight: '800', fontSize: 17 }]}>{k}</Text>
-      <Text style={[{ color: colors.text, fontSize: 15, fontWeight: '600' }, bold && { fontWeight: '800', fontSize: 17, color: shopColors.maroon }]}>{v}</Text>
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+      <Text style={[{ color: S.text, fontSize: 14.5 }, bold && { color: S.warn, fontWeight: '800', fontSize: 18 }]}>{k}</Text>
+      <Text style={[{ color: S.text, fontSize: 14.5 }, bold && { fontWeight: '800', fontSize: 18, color: S.warn }]}>{v}</Text>
     </View>
   );
 }

@@ -1,79 +1,111 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { EmptyState, Icon } from '../../components/kit';
-import { QtyStepper, ShopBar, ShopScreen, shopColors } from '../../components/shop';
-import { Button } from '../../components/ui';
+import { Box, Loading, QtyStepper, S, ShopButton, ShopScreen } from '../../components/shop';
+import { SumRow, useCartProducts } from '../../components/ShopCart';
 import { useI18n, useTr } from '../../lib/i18n';
-import { SumRow as Row, useCartProducts } from '../../components/ShopCart';
 import { cartApi, firstImage, money, pname } from '../../lib/shop';
-import { colors, radius, space } from '../../lib/theme';
 
 export default function Cart() {
   const { lang } = useI18n();
   const tr = useTr();
+  const { width } = useWindowDimensions();
+  const wide = width >= 900;
   const { lines, subtotal, shipping, settings, problems, loading } = useCartProducts();
+  const count = lines.reduce((n, l) => n + l.qty, 0);
 
-  if (loading) return <ShopScreen><ShopBar back /><ActivityIndicator color={shopColors.maroon} style={{ marginTop: space(10) }} /></ShopScreen>;
+  if (loading) return <ShopScreen><Loading /></ShopScreen>;
+  if (lines.length === 0) {
+    return (
+      <ShopScreen>
+        <Box pad={24}>
+          <Text style={st.h1}>{tr('Your cart', 'آپ کی ٹوکری')}</Text>
+          <EmptyState icon="cart-outline" text={tr('Your cart is empty.', 'آپ کی ٹوکری خالی ہے۔')}
+            action={<ShopButton title={tr('Start shopping', 'خریداری شروع کریں')} onPress={() => router.replace('/shop')} />} />
+        </Box>
+      </ShopScreen>
+    );
+  }
+
+  const blocked = problems.length > 0 || settings?.is_open === false;
+  const summary = (
+    <Box style={wide ? { width: 300 } : undefined}>
+      {settings?.free_shipping_over_pkr ? (
+        subtotal >= settings.free_shipping_over_pkr
+          ? <View style={st.free}><Icon name="checkmark-circle" size={18} color={S.ok} /><Text style={{ color: S.ok, flex: 1, fontSize: 13.5 }}>{tr('Your order gets FREE delivery.', 'آپ کے آرڈر پر مفت ڈیلیوری ہے۔')}</Text></View>
+          : <Text style={st.hint}>{tr(`Add ${money(settings.free_shipping_over_pkr - subtotal)} more for FREE delivery.`,
+              `مفت ڈیلیوری کے لیے ${money(settings.free_shipping_over_pkr - subtotal)} کی مزید خریداری کریں۔`)}</Text>
+      ) : null}
+      <Text style={st.subtotal}>{tr(`Subtotal (${count} ${count === 1 ? 'item' : 'items'}):`, `کل (${count} چیزیں):`)} <Text style={{ fontWeight: '800' }}>{money(subtotal)}</Text></Text>
+      <SumRow k={tr('Delivery', 'ڈیلیوری')} v={shipping === 0 ? tr('Free', 'مفت') : money(shipping)} />
+      <SumRow k={tr('Total', 'کل')} v={money(subtotal + shipping)} bold />
+      <ShopButton testID="checkout" kind="cart" disabled={blocked} title={tr('Proceed to checkout', 'آرڈر کی طرف بڑھیں')}
+        onPress={() => router.push('/shop/checkout')} />
+      {problems.length > 0 && <Text style={st.warn}>{tr('Some items are out of stock. Please change them first.', 'کچھ چیزیں ختم ہیں۔ پہلے انہیں تبدیل کریں۔')}</Text>}
+    </Box>
+  );
+
   return (
     <ShopScreen>
-      <ShopBar back />
-      <Text style={styles.h1}>{tr('Your cart', 'آپ کی ٹوکری')}</Text>
-      {lines.length === 0 ? (
-        <EmptyState icon="bag-handle-outline" text={tr('Your cart is empty.', 'آپ کی ٹوکری خالی ہے۔')}
-          action={<Button color={shopColors.maroon} title={tr('Start shopping', 'خریداری شروع کریں')} onPress={() => router.replace('/shop')} />} />
-      ) : (
-        <>
+      <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16, alignItems: 'flex-start' }}>
+        {!wide && <View style={{ width: '100%' }}>{summary}</View>}
+        <Box style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%', gap: 0 }}>
+          <Text style={st.h1}>{tr('Shopping cart', 'خریداری کی ٹوکری')}</Text>
+          <Text style={st.priceCol}>{tr('Price', 'قیمت')}</Text>
           {lines.map(({ p, qty }) => {
             const img = firstImage(p);
             const max = Math.max(1, Math.min(p.stock, p.max_per_order));
             return (
-              <View key={p.id} style={styles.line}>
-                <Pressable onPress={() => router.push(`/shop/p/${p.slug}`)} style={styles.img}>
-                  {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Icon name="gift-outline" size={26} color={shopColors.gold} />}
+              <View key={p.id} style={st.line}>
+                <Pressable accessibilityRole="link" onPress={() => router.push(`/shop/p/${p.slug}`)} style={st.img}>
+                  {img ? <Image source={{ uri: img }} style={st.photo} resizeMode="contain" /> : <Icon name="image-outline" size={28} color="#B8BDBD" />}
                 </Pressable>
                 <View style={{ flex: 1, gap: 6 }}>
-                  <Text style={styles.name} numberOfLines={2}>{pname(p, lang)}</Text>
-                  <Text style={styles.price}>{money(p.price_pkr)}</Text>
-                  {p.stock < qty && (
-                    <Text style={styles.warn}>{p.stock <= 0 ? tr('Sold out — please remove', 'ختم ہو گیا — براہِ کرم ہٹا دیں')
-                      : tr(`Only ${p.stock} left`, `صرف ${p.stock} باقی`)}</Text>
-                  )}
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <Pressable accessibilityRole="link" style={{ flex: 1 }} onPress={() => router.push(`/shop/p/${p.slug}`)}>
+                      <Text style={st.name} numberOfLines={2}>{pname(p, lang)}</Text>
+                    </Pressable>
+                    <Text style={st.price}>{money(p.price_pkr * qty)}</Text>
+                  </View>
+                  <Text style={[st.stock, { color: p.stock < qty ? S.warn : S.ok }]}>
+                    {p.stock <= 0 ? tr('Out of stock — please remove', 'ختم ہو گیا — براہِ کرم ہٹا دیں')
+                      : p.stock < qty ? tr(`Only ${p.stock} left`, `صرف ${p.stock} باقی`) : tr('In stock', 'دستیاب')}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                     <QtyStepper qty={qty} max={max} onChange={(n) => cartApi.set(p.id, n)} />
+                    <Text style={st.sep}>|</Text>
                     <Pressable accessibilityRole="button" onPress={() => cartApi.set(p.id, 0)} hitSlop={8}>
-                      <Text style={styles.remove}>{tr('Remove', 'ہٹائیں')}</Text>
+                      <Text style={st.action}>{tr('Delete', 'ہٹائیں')}</Text>
                     </Pressable>
                   </View>
                 </View>
               </View>
             );
           })}
-          <View style={styles.sum}>
-            <Row k={tr('Items', 'چیزیں')} v={money(subtotal)} />
-            <Row k={tr('Delivery', 'ڈیلیوری')} v={shipping === 0 ? tr('Free', 'مفت') : money(shipping)} />
-            {settings?.free_shipping_over_pkr && subtotal < settings.free_shipping_over_pkr ? (
-              <Text style={styles.hint}>{tr(`Add ${money(settings.free_shipping_over_pkr - subtotal)} more for free delivery.`,
-                `مفت ڈیلیوری کے لیے ${money(settings.free_shipping_over_pkr - subtotal)} کی مزید خریداری کریں۔`)}</Text>
-            ) : null}
-            <Row k={tr('Total', 'کل')} v={money(subtotal + shipping)} bold />
-          </View>
-          <Button testID="checkout" color={shopColors.maroon} disabled={problems.length > 0 || settings?.is_open === false}
-            title={tr('Checkout', 'آرڈر کریں')} onPress={() => router.push('/shop/checkout')} />
-          <Button variant="ghost" title={tr('Continue shopping', 'خریداری جاری رکھیں')} onPress={() => router.push('/shop')} />
-        </>
-      )}
+          <Text style={st.footTotal}>{tr(`Subtotal (${count} ${count === 1 ? 'item' : 'items'}):`, `کل (${count} چیزیں):`)} <Text style={{ fontWeight: '800' }}>{money(subtotal)}</Text></Text>
+        </Box>
+        {wide && summary}
+      </View>
+      <Pressable accessibilityRole="link" onPress={() => router.push('/shop')}><Text style={st.cont}>‹ {tr('Continue shopping', 'خریداری جاری رکھیں')}</Text></Pressable>
     </ShopScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  h1: { fontSize: 24, fontWeight: '800', color: colors.text },
-  line: { flexDirection: 'row', gap: space(3), backgroundColor: '#fff', borderRadius: radius.lg, padding: space(3), borderWidth: 1, borderColor: '#EFE7DA' },
-  img: { width: 84, height: 84, borderRadius: radius.md, overflow: 'hidden', backgroundColor: shopColors.soft, alignItems: 'center', justifyContent: 'center' },
-  name: { fontSize: 15, fontWeight: '600', color: colors.text },
-  price: { fontSize: 15, fontWeight: '800', color: shopColors.maroon },
-  warn: { fontSize: 13, fontWeight: '700', color: colors.danger },
-  remove: { color: colors.danger, fontWeight: '600', fontSize: 14 },
-  sum: { backgroundColor: '#fff', borderRadius: radius.lg, padding: space(4), gap: space(2), borderWidth: 1, borderColor: '#EFE7DA' },
-  hint: { fontSize: 13, color: colors.success },
+const st = StyleSheet.create({
+  h1: { fontSize: 26, fontWeight: '500', color: S.text },
+  priceCol: { alignSelf: 'flex-end', color: S.muted, fontSize: 13.5, borderBottomWidth: 1, borderColor: '#E3E6E6', width: '100%', textAlign: 'right', paddingBottom: 6 },
+  line: { flexDirection: 'row', gap: 14, paddingVertical: 16, borderBottomWidth: 1, borderColor: '#E3E6E6' },
+  img: { width: 110, height: 110, borderRadius: 6, overflow: 'hidden', backgroundColor: S.soft, alignItems: 'center', justifyContent: 'center' },
+  photo: { position: 'absolute', top: 4, left: 4, right: 4, bottom: 4 },
+  name: { fontSize: 16, color: S.text, lineHeight: 22 },
+  price: { fontSize: 17, fontWeight: '800', color: S.text },
+  stock: { fontSize: 13, fontWeight: '600' },
+  sep: { color: '#D5D9D9' },
+  action: { color: S.link, fontSize: 13.5 },
+  footTotal: { textAlign: 'right', fontSize: 17, color: S.text, paddingTop: 12 },
+  subtotal: { fontSize: 17, color: S.text },
+  free: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hint: { fontSize: 13.5, color: S.muted },
+  warn: { fontSize: 13, color: S.warn },
+  cont: { color: S.link, fontSize: 14, fontWeight: '600' },
 });

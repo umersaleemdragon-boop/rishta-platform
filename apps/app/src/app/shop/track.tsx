@@ -1,14 +1,14 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { StatusPill, ShopBar, ShopScreen } from '../../components/shop';
+import { Box, S, ShopButton, ShopScreen, StatusPill } from '../../components/shop';
 import { OrderDetails } from '../../components/ShopOrder';
-import { Banner, Button, Field } from '../../components/ui';
+import { Banner, Field } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
 import { useTr } from '../../lib/i18n';
 import { deviceOrders, money, rememberOrder, shopError, type OrderView } from '../../lib/shop';
 import { supabase } from '../../lib/supabase';
-import { colors, radius, space } from '../../lib/theme';
+
 
 // Find an order: orders placed on this phone, orders of the logged-in account, or order number + mobile.
 export default function Track() {
@@ -51,8 +51,7 @@ export default function Track() {
   }
 
   return (
-    <ShopScreen>
-      <ShopBar back />
+    <ShopScreen narrow>
       <Text style={styles.h1}>{tr('My orders', 'میرے آرڈر')}</Text>
       {mine.map((o) => (
         <Pressable key={o.order_no} accessibilityRole="link" onPress={() => router.push(`/shop/order/${o.order_no}?k=${o.token}`)} style={styles.row}>
@@ -63,23 +62,22 @@ export default function Track() {
           <StatusPill status={o.status} />
         </Pressable>
       ))}
-      <View style={styles.box}>
+      <Box>
         <Text style={styles.h2}>{tr('Find an order', 'آرڈر تلاش کریں')}</Text>
         <Field label={tr('Order number', 'آرڈر نمبر')} required value={no} onChangeText={setNo} placeholder="ZS-100001" autoCapitalize="characters" />
         <Field label={tr('Mobile number used for the order', 'آرڈر والا موبائل نمبر')} required value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="03001234567" />
         {err && <Banner kind="error">{err}</Banner>}
-        <Button title={tr('Find order', 'آرڈر تلاش کریں')} loading={busy} onPress={find} />
-      </View>
+        <ShopButton kind="dark" title={tr('Find order', 'آرڈر تلاش کریں')} loading={busy} onPress={find} />
+      </Box>
       {found && <OrderDetails o={found} onChange={setFound} />}
     </ShopScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  h1: { fontSize: 24, fontWeight: '800', color: colors.text },
-  h2: { fontSize: 17, fontWeight: '800', color: colors.text },
-  box: { backgroundColor: '#fff', borderRadius: radius.lg, padding: space(4), gap: space(3), borderWidth: 1, borderColor: '#EFE7DA' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space(3), backgroundColor: '#fff', borderRadius: radius.lg, padding: space(4), borderWidth: 1, borderColor: '#EFE7DA' },
-  no: { fontSize: 16, fontWeight: '800', color: colors.text },
-  muted: { color: colors.muted, fontSize: 13.5 },
+  h1: { fontSize: 26, fontWeight: '500', color: S.text },
+  h2: { fontSize: 17, fontWeight: '800', color: S.text },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#fff', borderRadius: 8, padding: 16, borderWidth: 1, borderColor: '#E3E6E6' },
+  no: { fontSize: 16, fontWeight: '800', color: S.link },
+  muted: { color: S.muted, fontSize: 13.5 },
 });

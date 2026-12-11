@@ -26,6 +26,8 @@ function RootNavigator() {
       <Stack.Screen name="bureau-signup" />
       {/* a bureau's public share link: its live profiles, no login needed */}
       <Stack.Screen name="b/[code]" />
+      {/* the shop: browse and order without an account */}
+      <Stack.Screen name="shop" />
     </Stack>
   );
 }

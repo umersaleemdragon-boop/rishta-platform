@@ -7,7 +7,8 @@ import { supabase } from '../lib/supabase';
 import { Icon, type IconName } from './kit';
 
 // Staff-only admin panel (English). Every action is also enforced in the database.
-export const NAV: { href: string; label: string; icon: IconName; roles: string[] }[] = [
+export type NavItem = { href: string; label: string; icon: IconName; roles: string[] };
+export const NAV: NavItem[] = [
   { href: '/admin', label: 'Dashboard', icon: 'grid-outline', roles: ['super_admin', 'verifier', 'matchmaker', 'accountant'] },
   { href: '/admin/approvals', label: 'Approvals', icon: 'checkmark-done-outline', roles: ['super_admin', 'verifier'] },
   { href: '/admin/verifications', label: 'Verifications', icon: 'card-outline', roles: ['super_admin', 'verifier'] },
@@ -20,14 +21,17 @@ export const NAV: { href: string; label: string; icon: IconName; roles: string[]
   { href: '/admin/bureaus', label: 'Bureaus', icon: 'business-outline', roles: ['super_admin'] },
   { href: '/admin/team', label: 'Team', icon: 'people-circle-outline', roles: ['super_admin'] },
   { href: '/admin/settings', label: 'Settings', icon: 'settings-outline', roles: ['super_admin'] },
+  { href: '/shop-admin', label: 'Shop admin', icon: 'storefront-outline', roles: ['super_admin'] },
 ];
 
-export function AdminShell({ role, children }: { role: string; children: ReactNode }) {
+export function AdminShell({ role, children, nav: navItems = NAV, root = '/admin', label = 'Staff panel', back = '/me' }: {
+  role: string; children: ReactNode; nav?: NavItem[]; root?: string; label?: string; back?: string;
+}) {
   const { width } = useWindowDimensions();
   const path = usePathname();
   const wide = width >= 900;
-  const items = NAV.filter((n) => n.roles.includes(role));
-  const isActive = (href: string) => (href === '/admin' ? path === '/admin' : path.startsWith(href));
+  const items = navItems.filter((n) => n.roles.includes(role));
+  const isActive = (href: string) => (href === root ? path === root : path.startsWith(href));
 
   const nav = items.map((n) => (
     <Pressable key={n.href} accessibilityRole="link" accessibilityState={{ selected: isActive(n.href) }}
@@ -43,17 +47,17 @@ export function AdminShell({ role, children }: { role: string; children: ReactNo
         {wide ? (
           <View style={styles.sidebar}>
             <Text style={styles.brand}>Zaujyn</Text>
-            <Text style={styles.brandSub}>Staff panel · {role.replace('_', ' ')}</Text>
+            <Text style={styles.brandSub}>{label} · {role.replace('_', ' ')}</Text>
             <View style={{ gap: 2, marginTop: space(4) }}>{nav}</View>
-            <Pressable onPress={() => router.replace('/me')} style={[styles.side, { marginTop: 'auto' }]} accessibilityRole="link">
-              <Icon name="arrow-back" size={18} color="#C9D3E0" /><Text style={styles.sideText}>Back to app</Text>
+            <Pressable onPress={() => router.replace(back as never)} style={[styles.side, { marginTop: 'auto' }]} accessibilityRole="link">
+              <Icon name="arrow-back" size={18} color="#C9D3E0" /><Text style={styles.sideText}>{back === '/shop' ? 'View shop' : 'Back to app'}</Text>
             </Pressable>
           </View>
         ) : (
           <View style={styles.topbar}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={[styles.brand, { color: colors.primary }]}>Zaujyn staff</Text>
-              <Pressable onPress={() => router.replace('/me')} accessibilityRole="link" hitSlop={10}><Text style={{ color: colors.primary, fontWeight: '600' }}>Back to app</Text></Pressable>
+              <Text style={[styles.brand, { color: colors.primary }]}>Zaujyn · {label}</Text>
+              <Pressable onPress={() => router.replace(back as never)} accessibilityRole="link" hitSlop={10}><Text style={{ color: colors.primary, fontWeight: '600' }}>{back === '/shop' ? 'View shop' : 'Back to app'}</Text></Pressable>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space(2) }}>{nav}</ScrollView>
           </View>

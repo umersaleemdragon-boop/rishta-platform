@@ -1,0 +1,131 @@
+import { useSyncExternalStore } from 'react';
+import { Platform } from 'react-native';
+import { supabase } from './supabase';
+
+// Zaujyn Shop: shared types, the cart (kept on this phone), and helpers.
+// Prices, stock and totals are always worked out again by the database when an order is placed.
+
+export type ShopCategory = { id: string; slug: string; name_en: string; name_ur: string | null; sort: number; is_active: boolean };
+export type ShopImage = { id: string; storage_path: string; sort: number };
+export type ShopProduct = {
+  id: string; slug: string; sku: string | null; category_id: string | null; name_en: string; name_ur: string | null;
+  description_en: string | null; description_ur: string | null; price_pkr: number; compare_at_pkr: number | null;
+  stock: number; max_per_order: number; is_listed: boolean; is_featured: boolean; weight_grams: number | null;
+  created_at: string; shop_product_images?: ShopImage[];
+};
+export type ShopSettings = {
+  is_open: boolean; shipping_fee_pkr: number; free_shipping_over_pkr: number | null; cod_enabled: boolean; cod_fee_pkr: number;
+  bank_transfer_enabled: boolean; easypaisa_enabled: boolean; jazzcash_enabled: boolean; card_enabled: boolean;
+  whatsapp: string | null; notice_en: string | null; notice_ur: string | null; low_stock_at: number;
+};
+export type OrderView = {
+  order_no: string; token: string; status: OrderStatus; payment_method: PaymentMethod; payment_status: string;
+  customer_name: string; city: string; phone_last4: string; subtotal_pkr: number; shipping_pkr: number; cod_fee_pkr: number;
+  discount_pkr: number; total_pkr: number; courier: string | null; tracking_no: string | null; tracking_url: string | null;
+  cancel_reason: string | null; created_at: string;
+  items: { name: string; qty: number; unit_price_pkr: number; slug: string | null }[];
+  events: { status: string; at: string }[];
+};
+export type OrderStatus = 'pending' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled' | 'returned';
+export type PaymentMethod = 'cod' | 'bank_transfer' | 'easypaisa' | 'jazzcash' | 'card';
+
+export const PRODUCT_COLUMNS =
+  'id,slug,sku,category_id,name_en,name_ur,description_en,description_ur,price_pkr,compare_at_pkr,stock,max_per_order,is_listed,is_featured,weight_grams,created_at,shop_product_images(id,storage_path,sort)';
+
+export const money = (n: number | null | undefined) =>
+  'Rs ' + Math.round(Number(n ?? 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+export const imageUrl = (path: string) => supabase.storage.from('shop-images').getPublicUrl(path).data.publicUrl;
+export const firstImage = (p: Pick<ShopProduct, 'shop_product_images'>) => {
+  const imgs = [...(p.shop_product_images ?? [])].sort((a, b) => a.sort - b.sort);
+  return imgs[0] ? imageUrl(imgs[0].storage_path) : null;
+};
+export const pname = (p: { name_en: string; name_ur: string | null }, lang: string) => (lang === 'ur' && p.name_ur ? p.name_ur : p.name_en);
+export const pdesc = (p: { description_en: string | null; description_ur: string | null }, lang: string) =>
+  (lang === 'ur' && p.description_ur ? p.description_ur : p.description_en) ?? '';
+export const percentOff = (p: { price_pkr: number; compare_at_pkr: number | null }) =>
+  p.compare_at_pkr && p.compare_at_pkr > p.price_pkr ? Math.round((1 - p.price_pkr / p.compare_at_pkr) * 100) : 0;
+
+export const STATUS_LABEL: Record<OrderStatus, [string, string]> = {
+  pending: ['Waiting for confirmation', 'تصدیق کا انتظار'],
+  confirmed: ['Confirmed', 'تصدیق ہو گئی'],
+  packed: ['Packed', 'پیک ہو گیا'],
+  shipped: ['Sent with courier', 'کورئیر کے حوالے'],
+  delivered: ['Delivered', 'پہنچ گیا'],
+  cancelled: ['Cancelled', 'منسوخ'],
+  returned: ['Returned', 'واپس'],
+};
+
+// Online methods are shown but switched off until a payment provider is connected (server side).
+export const PAYMENT_METHODS: { code: PaymentMethod; en: string; ur: string; flag: keyof ShopSettings }[] = [
+  { code: 'cod', en: 'Cash on delivery', ur: 'کیش آن ڈیلیوری', flag: 'cod_enabled' },
+  { code: 'bank_transfer', en: 'Bank transfer', ur: 'بینک ٹرانسفر', flag: 'bank_transfer_enabled' },
+  { code: 'easypaisa', en: 'Easypaisa', ur: 'ایزی پیسہ', flag: 'easypaisa_enabled' },
+  { code: 'jazzcash', en: 'JazzCash', ur: 'جاز کیش', flag: 'jazzcash_enabled' },
+  { code: 'card', en: 'Debit / credit card', ur: 'ڈیبٹ / کریڈٹ کارڈ', flag: 'card_enabled' },
+];
+
+export function shopError(message: string | undefined, tr: (en: string, ur: string) => string): string {
+  const m = message ?? '';
+  if (m.includes('out_of_stock')) return tr('Sorry, one of the items just went out of stock. Please check your cart.', 'معذرت، ایک چیز ابھی ختم ہو گئی ہے۔ اپنی ٹوکری دیکھیں۔');
+  if (m.includes('product_unavailable')) return tr('One of the items is no longer available. Please check your cart.', 'ایک چیز اب دستیاب نہیں۔ اپنی ٹوکری دیکھیں۔');
+  if (m.includes('too_many_requests')) return tr('Too many orders from this number. Please wait for us to call you, or contact us on WhatsApp.', 'اس نمبر سے بہت زیادہ آرڈر ہیں۔ ہماری کال کا انتظار کریں یا واٹس ایپ پر رابطہ کریں۔');
+  if (m.includes('payment_method_unavailable')) return tr('This payment method is not available yet. Please choose cash on delivery.', 'یہ طریقہ ابھی دستیاب نہیں۔ کیش آن ڈیلیوری منتخب کریں۔');
+  if (m.includes('shop_closed')) return tr('The shop is closed for new orders right now.', 'دکان ابھی نئے آرڈر نہیں لے رہی۔');
+  if (m.includes('invalid_input')) return tr('Please check your name, mobile number and full address.', 'اپنا نام، موبائل نمبر اور پورا پتہ چیک کریں۔');
+  if (m.includes('invalid_state')) return tr('This order can no longer be changed.', 'اس آرڈر میں اب تبدیلی نہیں ہو سکتی۔');
+  if (/fetch|network|Failed to/i.test(m)) return tr('No internet connection. Please try again.', 'انٹرنیٹ کنکشن نہیں۔ دوبارہ کوشش کریں۔');
+  return tr('Something went wrong. Please try again.', 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔');
+}
+
+// ---------------------------------------------------------------- storage ----
+const canStore = () => Platform.OS === 'web' && typeof window !== 'undefined';
+function read<T>(key: string, fallback: T): T {
+  if (!canStore()) return fallback;
+  try { const v = window.localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; }
+}
+function write(key: string, v: unknown) {
+  if (!canStore()) return;
+  try { window.localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode: keep in memory only */ }
+}
+
+// ------------------------------------------------------------------- cart ----
+export type CartLine = { id: string; qty: number };
+const CART_KEY = 'zaujyn-cart';
+let cart: CartLine[] = read<CartLine[]>(CART_KEY, []).filter((l) => l && typeof l.id === 'string' && l.qty > 0);
+const listeners = new Set<() => void>();
+const emit = () => { write(CART_KEY, cart); listeners.forEach((l) => l()); };
+const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
+
+export const cartApi = {
+  add(id: string, qty = 1, max = 10) {
+    const cur = cart.find((l) => l.id === id);
+    cart = cur ? cart.map((l) => (l.id === id ? { ...l, qty: Math.min(max, l.qty + qty) } : l)) : [...cart, { id, qty: Math.min(max, qty) }];
+    emit();
+  },
+  set(id: string, qty: number) {
+    cart = qty <= 0 ? cart.filter((l) => l.id !== id) : cart.map((l) => (l.id === id ? { ...l, qty } : l));
+    emit();
+  },
+  clear() { cart = []; emit(); },
+};
+export function useCart(): CartLine[] {
+  return useSyncExternalStore(subscribe, () => cart, () => cart);
+}
+export const cartCount = (c: CartLine[]) => c.reduce((n, l) => n + l.qty, 0);
+
+// -------------------------------------------------- orders on this phone ----
+const ORDERS_KEY = 'zaujyn-orders';
+export const deviceOrders = () => read<{ no: string; token: string }[]>(ORDERS_KEY, []);
+export const rememberOrder = (no: string, token: string) =>
+  write(ORDERS_KEY, [{ no, token }, ...deviceOrders().filter((o) => o.no !== no)].slice(0, 30));
+
+// ------------------------------------------------------------ customer ----
+const CUSTOMER_KEY = 'zaujyn-shop-customer';
+export type Customer = { name: string; phone: string; phone_alt: string; city: string; address: string; note: string };
+export const savedCustomer = (): Customer => ({ name: '', phone: '', phone_alt: '', city: '', address: '', note: '',
+  ...read<Partial<Customer>>(CUSTOMER_KEY, {}), });
+export const saveCustomer = (c: Customer) => write(CUSTOMER_KEY, { ...c, note: '' });
+
+export const slugify = (s: string) =>
+  s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'item';

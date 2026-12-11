@@ -260,3 +260,9 @@ footer .fine { border-top: 1px solid rgba(255, 255, 255, .14); margin-top: 36px;
 .mock .lock svg { width: 15px; height: 15px; }
 .plan li { display: block; position: relative; padding-left: 24px; }
 .plan li::before { position: absolute; left: 0; }
+
+/* Shop button in the header (always visible, also on phones) */
+.shop-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; flex: none;
+  background: var(--rose); color: var(--maroon-deep); font-weight: 700; font-size: 14.5px; text-decoration: none; border: 1px solid #F1D3DC; }
+.shop-pill:hover { color: var(--maroon-deep); filter: brightness(.97); }
+@media (max-width: 900px) { .shop-pill { margin-left: auto; } .menu { margin-left: 0; } }

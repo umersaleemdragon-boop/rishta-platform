@@ -67,6 +67,8 @@ const ICON_LINKS = `<link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="manifest" href="/site.webmanifest">`;
 const NAV = [['how-it-works', 'How it works'], ['plans', 'Plans'], ['safety', 'Safety'], ['about', 'About us'], ['contact', 'Contact']];
 
+const BAG = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8Zm3 0V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+
 function layout({ title, description, path, nav, body, schema }) {
   const url = SITE + (path === '/' ? '/' : path);
   const navLinks = NAV.map(([p, l]) => `<a href="/${p}"${nav === p ? ' aria-current="page"' : ''}>${l}</a>`).join('');
@@ -101,6 +103,7 @@ ${schema ? `<script type="application/ld+json">${JSON.stringify(schema)}</script
   <div class="wrap">
     <a class="brand" href="/" aria-label="Zaujyn home">${LOGO}<span><b>Zaujyn</b><span class="urdu">زوجین</span></span></a>
     <nav class="nav" aria-label="Main">${navLinks}</nav>
+    <a class="shop-pill" href="/shop">${BAG}<span>Shop</span></a>
     <div class="actions">${guest}</div>
     <details class="menu">
       <summary aria-label="Open menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="#4A0F23" stroke-width="2.2" stroke-linecap="round"/></svg></summary>
@@ -207,7 +210,8 @@ for (const f of readdirSync(join(here, 'static'))) {
 // 4. app routes -> app shell (all other paths are files or the 404 page)
 const APP = ['/sign-in', '/sign-up', '/verify', '/reset-password', '/matches', '/interests', '/chats', '/family', '/me', '/upgrade',
   '/guardian', '/admin', '/admin/*', '/member/*', '/chat/*', '/profile/*', '/account/*',
-  '/bureau-rishtas', '/bureau', '/bureau/*', '/bureau-add', '/bureau-profile/*', '/join/*', '/bureau-signup', '/bureau-register', '/b/*'];
+  '/bureau-rishtas', '/bureau', '/bureau/*', '/bureau-add', '/bureau-profile/*', '/join/*', '/bureau-signup', '/bureau-register', '/b/*',
+  '/shop', '/shop/*', '/shop-admin', '/shop-admin/*'];
 writeFileSync(join(out, '_redirects'), APP.map((p) => `${p} /app 200`).join('\n') + '\n');
 
 // 4b. security headers for every page

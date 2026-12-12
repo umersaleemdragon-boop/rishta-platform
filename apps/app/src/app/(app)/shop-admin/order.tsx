@@ -5,7 +5,7 @@ import { PageTitle, Panel } from '../../../components/admin';
 import { a, Check, Chip, Chips, Col, Cols, H2, Muted } from '../../../components/shopAdminUi';
 import { Banner, Button, Field, Row } from '../../../components/ui';
 import { activeVariants, hasOptions, money, PRODUCT_COLUMNS, variantLabel, type ShopProduct, type ShopSettings } from '../../../lib/shop';
-import { adminShopError, ORDER_COLUMNS, SOURCES, useShopRole, type AdminOrder } from '../../../lib/shopAdmin';
+import { adminShopError, deliveryFor, ORDER_COLUMNS, SOURCES, useShopRole, type AdminOrder, type Zone } from '../../../lib/shopAdmin';
 import { supabase } from '../../../lib/supabase';
 import { colors, radius, space } from '../../../lib/theme';
 
@@ -24,6 +24,7 @@ export default function OrderForm() {
   const role = useShopRole();
   const [products, setProducts] = useState<ShopProduct[]>([]);
   const [settings, setSettings] = useState<ShopSettings | null>(null);
+  const [zones, setZones] = useState<Zone[]>([]);
   const [lines, setLines] = useState<Line[]>([]);
   const [c, setC] = useState<Cust>(emptyCust);
   const [source, setSource] = useState('whatsapp');
@@ -42,6 +43,7 @@ export default function OrderForm() {
     supabase.from('shop_products').select(PRODUCT_COLUMNS).order('name_en').limit(1000)
       .then(({ data }) => setProducts((data ?? []) as unknown as ShopProduct[]));
     supabase.from('shop_settings').select('*').maybeSingle().then(({ data }) => setSettings(data as ShopSettings | null));
+    supabase.from('shop_delivery_zones').select('*').then(({ data }) => setZones((data ?? []) as Zone[]));
   }, []);
   // load the order being edited, or the order being exchanged (for the customer's details)
   useEffect(() => {
@@ -99,9 +101,11 @@ export default function OrderForm() {
     return v?.price_pkr ?? p.price_pkr;
   };
   const sub = lines.reduce((n, l) => n + (Number(l.price) || 0) * l.qty, 0);
-  const autoShip = settings ? (settings.free_shipping_over_pkr && sub >= settings.free_shipping_over_pkr ? 0 : settings.shipping_fee_pkr) : 0;
+  const grams = lines.reduce((n, l) => n + (byId[l.product_id]?.weight_grams ?? 0) * l.qty, 0);
+  const auto = settings ? deliveryFor(zones, settings, c.city, sub, grams) : null;
+  const autoShip = auto?.fee ?? 0;
   const shipping = ship === null ? autoShip : Number(ship) || 0;
-  const codFee = editId ? orig?.cod_fee_pkr ?? 0 : pay === 'cod' && !paid ? settings?.cod_fee_pkr ?? 0 : 0;
+  const codFee = editId ? orig?.cod_fee_pkr ?? 0 : pay === 'cod' && !paid ? auto?.cod_fee ?? 0 : 0;
   const total = sub + shipping + codFee - (Number(discount) || 0);
 
   function add(p: ShopProduct) {
@@ -139,7 +143,7 @@ export default function OrderForm() {
       return;
     }
     const { data, error } = await supabase.rpc('shop_admin_create_order', {
-      p_items: items, p_customer: customer, p_source: exchangeFor ? 'exchange' : source, p_shipping_pkr: shipping,
+      p_items: items, p_customer: customer, p_source: exchangeFor ? 'exchange' : source, p_shipping_pkr: ship === null ? null : shipping,
       p_discount_pkr: Number(discount) || 0, p_payment: pay, p_paid: role === 'owner' && paid,
       p_status: confirmed ? 'confirmed' : 'pending', p_exchange_for: exchangeFor,
     });
@@ -224,7 +228,12 @@ export default function OrderForm() {
         )}
         <Cols>
           <Col><Field label={`Delivery charge (Rs)${ship === null ? ' — automatic' : ''}`} value={ship ?? String(autoShip)} keyboardType="number-pad"
-            onChangeText={(t) => setShip(digits(t))} testID="o-ship" /></Col>
+            onChangeText={(t) => setShip(digits(t))} testID="o-ship" />
+            {ship === null && auto && (
+              <Text style={[a.muted, !auto.cod_allowed && { color: colors.danger, fontWeight: '700' }]}>
+                {auto.zone ? `Area: ${auto.zone}` : 'Normal charge'}{auto.cod_allowed ? '' : ' · no cash on delivery here'}
+              </Text>
+            )}</Col>
           <Col><Field label="Discount (Rs)" value={discount} keyboardType="number-pad" onChangeText={(t) => setDiscount(digits(t))} testID="o-discount" /></Col>
         </Cols>
         {!editId && (

@@ -4,7 +4,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, Vi
 import { EmptyState, Icon } from '../../../components/kit';
 import { Box, catName, Loading, Price, QtyStepper, S, ShopButton, ShopScreen, useShopMeta, webTitle } from '../../../components/shop';
 import { useI18n, useTr } from '../../../lib/i18n';
-import { activeVariants, cartApi, hasOptions, imageUrl, money, pdesc, pname, PRODUCT_COLUMNS, variantLabel, type ShopProduct } from '../../../lib/shop';
+import { activeVariants, cartApi, hasOptions, imageUrl, money, pdesc, pname, PRODUCT_COLUMNS, shownPrice, variantLabel, type ShopProduct } from '../../../lib/shop';
 import { supabase } from '../../../lib/supabase';
 
 export default function ProductPage() {
@@ -65,7 +65,7 @@ export default function ProductPage() {
   const values1 = [...new Set(vs.map((x) => x.option1))];
   const values2 = [...new Set(vs.filter((x) => !o1 || x.option1 === o1).map((x) => x.option2).filter((x): x is string => !!x))];
   const stock = opts ? (v ? v.stock : p.stock) : p.stock;
-  const shown = v && v.price_pkr != null ? { price_pkr: v.price_pkr, compare_at_pkr: v.compare_at_pkr } : v && v.compare_at_pkr ? { price_pkr: p.price_pkr, compare_at_pkr: v.compare_at_pkr } : p;
+  const shown = shownPrice(p, v);
   const max = Math.max(0, Math.min(stock, p.max_per_order));
   function pick1(x: string) {
     setO1(x); setNeedPick(false); setQty(1);
@@ -81,7 +81,7 @@ export default function ProductPage() {
   }
   const cat = cats.find((c) => c.id === p.category_id);
   const low = settings?.low_stock_at ?? 3;
-  const free = settings?.free_shipping_over_pkr && p.price_pkr >= settings.free_shipping_over_pkr;
+  const free = settings?.free_shipping_over_pkr && shown.price_pkr >= settings.free_shipping_over_pkr;
   const galleryW = wide ? 460 : mid ? Math.min(420, width * 0.48) : Math.min(width, 640) - 24;
   const align = isRTL ? { textAlign: 'right' as const } : null;
 

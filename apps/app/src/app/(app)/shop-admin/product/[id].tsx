@@ -6,7 +6,7 @@ import { KV, PageTitle, Panel } from '../../../../components/admin';
 import { Chip, Chips } from '../../../../components/shopAdminUi';
 import { Banner, Button, Field } from '../../../../components/ui';
 import { imageUrl, money, PRODUCT_COLUMNS, slugify, variantLabel, type ShopCategory, type ShopImage, type ShopProduct, type ShopVariant } from '../../../../lib/shop';
-import { adminShopError, useShopRole } from '../../../../lib/shopAdmin';
+import { adminShopError, dayEndExclusive, dayStart, isDate, toDay, useShopRole } from '../../../../lib/shopAdmin';
 import { supabase } from '../../../../lib/supabase';
 import { colors, radius, space } from '../../../../lib/theme';
 import { pickImage, prepareImage } from '../../../../lib/upload';
@@ -14,10 +14,11 @@ import { pickImage, prepareImage } from '../../../../lib/upload';
 type Form = {
   name_en: string; name_ur: string; slug: string; sku: string; category_id: string | null; price: string; compare: string;
   max: string; weight: string; desc_en: string; desc_ur: string; listed: boolean; featured: boolean; opt1: string; opt2: string;
+  reorder: string; sale: string; saleFrom: string; saleTo: string;
 };
 type Costs = { avg_unit_cost: number; last_unit_cost: number | null; last_landed: number | null; supplier: string | null; notes: string | null };
 type Move = { id: number; kind: string; variant_id: string | null; qty: number; unit_cost: number | null; freight_total: number; other_total: number; supplier: string | null; note: string | null; created_at: string };
-const empty: Form = { name_en: '', name_ur: '', slug: '', sku: '', category_id: null, price: '', compare: '', max: '10', weight: '', desc_en: '', desc_ur: '', listed: false, featured: false, opt1: '', opt2: '' };
+const empty: Form = { name_en: '', name_ur: '', slug: '', sku: '', category_id: null, price: '', compare: '', max: '10', weight: '', desc_en: '', desc_ur: '', listed: false, featured: false, opt1: '', opt2: '', reorder: '', sale: '', saleFrom: '', saleTo: '' };
 const num = (s: string) => s.replace(/[^\d]/g, '');
 
 export default function ProductEditor() {
@@ -43,7 +44,9 @@ export default function ProductEditor() {
       setF({ name_en: prod.name_en, name_ur: prod.name_ur ?? '', slug: prod.slug, sku: prod.sku ?? '', category_id: prod.category_id,
         price: String(prod.price_pkr), compare: prod.compare_at_pkr ? String(prod.compare_at_pkr) : '', max: String(prod.max_per_order),
         weight: prod.weight_grams ? String(prod.weight_grams) : '', desc_en: prod.description_en ?? '', desc_ur: prod.description_ur ?? '',
-        listed: prod.is_listed, featured: prod.is_featured, opt1: prod.option1_name ?? '', opt2: prod.option2_name ?? '' });
+        listed: prod.is_listed, featured: prod.is_featured, opt1: prod.option1_name ?? '', opt2: prod.option2_name ?? '',
+        reorder: prod.reorder_level != null ? String(prod.reorder_level) : '', sale: prod.sale_percent ? String(prod.sale_percent) : '',
+        saleFrom: toDay(prod.sale_starts_at), saleTo: toDay(prod.sale_ends_at, true) });
       setSlugTouched(true);
     }
     if (owner) {
@@ -67,6 +70,11 @@ export default function ProductEditor() {
     if (f.name_en.trim().length < 2 || !f.price || !/^[a-z0-9-]{1,90}$/.test(f.slug)) {
       setMsg({ kind: 'error', text: 'Write the name and price. The web address may use only small letters, numbers and dashes.' }); return;
     }
+    const sale = f.sale ? Number(num(f.sale)) : null;
+    if (sale !== null && (sale < 1 || sale > 90)) { setMsg({ kind: 'error', text: 'Sale must be between 1% and 90% off.' }); return; }
+    if ((f.saleFrom && !isDate(f.saleFrom)) || (f.saleTo && !isDate(f.saleTo)) || (f.saleFrom && f.saleTo && f.saleTo < f.saleFrom)) {
+      setMsg({ kind: 'error', text: 'Write sale dates like 2026-12-20, and the end on or after the start.' }); return;
+    }
     if (compare !== null && compare <= price) { setMsg({ kind: 'error', text: '“Was” price must be higher than the selling price (or leave it empty).' }); return; }
     const row = {
       name_en: f.name_en.trim(), name_ur: f.name_ur.trim() || null, slug: f.slug, sku: f.sku.trim() || null, category_id: f.category_id,
@@ -74,6 +82,8 @@ export default function ProductEditor() {
       weight_grams: f.weight ? Number(num(f.weight)) : null, description_en: f.desc_en.trim() || null, description_ur: f.desc_ur.trim() || null,
       is_listed: f.listed, is_featured: f.featured,
       option1_name: f.opt1.trim().slice(0, 30) || null, option2_name: f.opt1.trim() ? f.opt2.trim().slice(0, 30) || null : null,
+      reorder_level: f.reorder ? Number(num(f.reorder)) : null, sale_percent: sale,
+      sale_starts_at: sale && f.saleFrom ? dayStart(f.saleFrom) : null, sale_ends_at: sale && f.saleTo ? dayEndExclusive(f.saleTo) : null,
     };
     setBusy(true);
     if (isNew) {
@@ -113,6 +123,12 @@ export default function ProductEditor() {
           <View style={styles.col}><Field label="Product code (SKU)" value={f.sku} onChangeText={set('sku')} autoCapitalize="characters" /></View>
           <View style={styles.col}><Field label="Most per order" value={f.max} onChangeText={(v) => set('max')(num(v))} keyboardType="number-pad" /></View>
           <View style={styles.col}><Field label="Weight (grams)" help="For courier charges" value={f.weight} onChangeText={(v) => set('weight')(num(v))} keyboardType="number-pad" /></View>
+          <View style={styles.col}><Field label="Reorder at" help="Warn when stock falls to this (empty = shop setting)" value={f.reorder} onChangeText={(v) => set('reorder')(num(v))} keyboardType="number-pad" testID="p-reorder" /></View>
+        </View>
+        <View style={styles.two}>
+          <View style={styles.col}><Field label="Sale: % off" help="Empty = no sale. Applies to every option." value={f.sale} onChangeText={(v) => set('sale')(num(v))} keyboardType="number-pad" testID="p-sale" /></View>
+          <View style={styles.col}><Field label="Sale starts (YYYY-MM-DD)" help="Empty = now" value={f.saleFrom} onChangeText={set('saleFrom')} placeholder="2026-12-20" /></View>
+          <View style={styles.col}><Field label="Sale ends on (YYYY-MM-DD)" help="Empty = until you remove it" value={f.saleTo} onChangeText={set('saleTo')} placeholder="2026-12-31" /></View>
         </View>
         <Field label="Description (English)" value={f.desc_en} onChangeText={set('desc_en')} multiline />
         <Field label="Description (Urdu)" value={f.desc_ur} onChangeText={set('desc_ur')} multiline />

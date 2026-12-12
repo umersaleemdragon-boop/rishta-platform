@@ -8,7 +8,7 @@ import { useAuth } from '../lib/auth';
 import { useI18n, useTr } from '../lib/i18n';
 
 import {
-  cartApi, cartCount, firstImage, hasOptions, money, PAYMENT_METHODS, percentOff, pname, STATUS_LABEL, useCart,
+  cartApi, cartCount, firstImage, hasOptions, money, PAYMENT_METHODS, percentOff, pname, shownPrice, STATUS_LABEL, useCart,
   type OrderStatus, type PaymentMethod, type ShopCategory, type ShopProduct, type ShopSettings,
 } from '../lib/shop';
 import { supabase } from '../lib/supabase';
@@ -302,10 +302,11 @@ export function ProductCard({ p, width }: { p: ShopProduct; width: number }) {
   const { settings } = useShopMeta();
   const [added, setAdded] = useState(false);
   const img = firstImage(p);
-  const off = percentOff(p);
+  const sp = shownPrice(p);
+  const off = percentOff(sp);
   const max = Math.max(0, Math.min(p.stock, p.max_per_order));
   const low = settings?.low_stock_at ?? 3;
-  const free = settings?.free_shipping_over_pkr && p.price_pkr >= settings.free_shipping_over_pkr;
+  const free = settings?.free_shipping_over_pkr && sp.price_pkr >= settings.free_shipping_over_pkr;
   useEffect(() => { if (!added) return; const t = setTimeout(() => setAdded(false), 1800); return () => clearTimeout(t); }, [added]);
   return (
     <Pressable accessibilityRole="link" testID={`product-${p.slug}`} onPress={() => router.push(`/shop/p/${p.slug}`)}
@@ -317,7 +318,7 @@ export function ProductCard({ p, width }: { p: ShopProduct; width: number }) {
       </View>
       <View style={c.body}>
         <Text style={c.name} numberOfLines={2}>{pname(p, lang)}</Text>
-        <Price p={p} inline />
+        <Price p={sp} inline />
         <Text style={c.ship} numberOfLines={1}>
           {free ? <Text style={{ fontWeight: '700', color: S.text }}>{tr('FREE delivery', 'مفت ڈیلیوری')}</Text>
             : tr('Cash on delivery', 'کیش آن ڈیلیوری')}

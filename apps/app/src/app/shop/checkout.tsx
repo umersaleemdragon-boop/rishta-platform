@@ -1,5 +1,5 @@
 import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../../components/kit';
 import { Box, Loading, PaymentChoice, S, ShopButton, ShopScreen } from '../../components/shop';
@@ -7,8 +7,8 @@ import { SumRow, useCartProducts } from '../../components/ShopCart';
 import { Banner, Field } from '../../components/ui';
 import { useI18n, useTr } from '../../lib/i18n';
 import {
-  cartApi, firstImage, money, pname, rememberOrder, saveCustomer, savedCustomer, shopError,
-  type Customer, type OrderView, type PaymentMethod,
+  cartApi, codeMessage, firstImage, money, pname, rememberOrder, saveCustomer, savedCustomer, shopError,
+  type Customer, type OrderView, type PaymentMethod, type Quote,
 } from '../../lib/shop';
 import { supabase } from '../../lib/supabase';
 
@@ -26,6 +26,22 @@ export default function Checkout() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  const [codeText, setCodeText] = useState('');
+  const [code, setCode] = useState('');
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const seq = useRef(0);
+  const items = lines.map((l) => ({ product_id: l.id, ...(l.v ? { variant_id: l.v.id } : {}), qty: l.qty }));
+  const itemsKey = JSON.stringify(items);
+  // the server works out delivery (by city and weight), cash-on-delivery charge and the discount code
+  useEffect(() => {
+    if (!items.length) return;
+    const n = ++seq.current;
+    const t = setTimeout(() => {
+      supabase.rpc('shop_quote', { p_items: items, p_city: c.city.trim() || null, p_payment: pay, p_code: code || null, p_phone: c.phone || null })
+        .then(({ data, error }) => { if (n === seq.current) setQuote(error ? null : (data as Quote)); });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [itemsKey, c.city, pay, code, c.phone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading || !settings) return <ShopScreen narrow><Loading /></ShopScreen>;
   if (lines.length === 0) return <Redirect href="/shop/cart" />;
@@ -38,20 +54,28 @@ export default function Checkout() {
     city: c.city.trim().length < 2 ? tr('Write your city', 'اپنا شہر لکھیں') : null,
     address: c.address.trim().length < 10 ? tr('Write the full address: house, street, area', 'پورا پتہ لکھیں: مکان، گلی، علاقہ') : null,
   };
-  const codFee = pay === 'cod' ? settings.cod_fee_pkr : 0;
-  const total = subtotal + shipping + codFee;
+  const q = quote && quote.subtotal_pkr === subtotal ? quote : null;
+  const ship = q ? q.shipping_pkr : shipping;
+  const codFee = q ? q.cod_fee_pkr : pay === 'cod' ? settings.cod_fee_pkr : 0;
+  const discount = q?.code_status === 'ok' ? q.discount_pkr : 0;
+  const total = subtotal + ship + codFee - discount;
+  const noCod = pay === 'cod' && q && !q.cod_allowed;
+  const codeErr = code ? codeMessage(q, tr) : null;
+  const days = q ? (lang === 'ur' && q.days_ur ? q.days_ur : q.days_en) : null;
   const count = lines.reduce((n, l) => n + l.qty, 0);
 
   async function place() {
     if (busy) return;
     setTried(true); setErr(null);
-    if (Object.values(errors).some(Boolean) || problems.length) return;
+    if (Object.values(errors).some(Boolean) || problems.length || noCod) return;
+    if (codeErr) { setErr(codeErr); return; }
     setBusy(true);
     const { data, error } = await supabase.rpc('shop_place_order', {
-      p_items: lines.map((l) => ({ product_id: l.id, ...(l.v ? { variant_id: l.v.id } : {}), qty: l.qty })),
+      p_items: items,
       p_customer: { name: c.name.trim(), phone: c.phone, phone_alt: c.phone_alt.trim() || null, city: c.city.trim(),
                     address: c.address.trim(), note: c.note.trim() || null },
       p_payment: pay,
+      ...(code ? { p_code: code } : {}),
     });
     setBusy(false);
     if (error || !data) { setErr(shopError(error?.message, tr)); return; }
@@ -73,10 +97,28 @@ export default function Checkout() {
       {wide && <View style={st.hr} />}
       <Text style={st.h3}>{tr('Order summary', 'آرڈر کا خلاصہ')}</Text>
       <SumRow k={tr(`Items (${count})`, `چیزیں (${count})`)} v={money(subtotal)} />
-      <SumRow k={tr('Delivery', 'ڈیلیوری')} v={shipping === 0 ? tr('Free', 'مفت') : money(shipping)} />
+      <SumRow k={tr('Delivery', 'ڈیلیوری')} v={ship === 0 ? tr('Free', 'مفت') : money(ship)} />
+      {days ? <Text style={st.qty}>{tr(`Delivery time: ${days}`, `ڈیلیوری کا وقت: ${days}`)}</Text> : null}
       {codFee > 0 && <SumRow k={tr('Cash on delivery charge', 'کیش آن ڈیلیوری چارج')} v={money(codFee)} />}
+      {discount > 0 && <SumRow k={tr(`Discount (${q?.code})`, `ڈسکاؤنٹ (${q?.code})`)} v={`− ${money(discount)}`} />}
       <View style={st.hr} />
       <SumRow k={tr('Order total', 'کل رقم')} v={money(total)} bold />
+      <View style={st.hr} />
+      <Text style={st.h3}>{tr('Discount code', 'ڈسکاؤنٹ کوڈ')}</Text>
+      {code ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={[st.name, { fontWeight: '800' }]} testID="code-applied">{code}{q?.code_status === 'ok' ? ' ✓' : ''}</Text>
+          <Text style={st.link} onPress={() => { setCode(''); setCodeText(''); setErr(null); }} testID="code-remove">{tr('Remove', 'ہٹائیں')}</Text>
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+          <View style={{ flex: 1 }}><Field label={tr('Code', 'کوڈ')} value={codeText} onChangeText={setCodeText} autoCapitalize="characters"
+            maxLength={30} testID="code-input" onSubmitEditing={() => setCode(codeText.trim().toUpperCase())} /></View>
+          <View style={{ marginBottom: 4 }}><ShopButton kind="dark" title={tr('Apply', 'لگائیں')} testID="code-apply"
+            onPress={() => setCode(codeText.trim().toUpperCase())} disabled={!codeText.trim()} /></View>
+        </View>
+      )}
+      {codeErr ? <Text style={st.bad}>{codeErr}</Text> : null}
     </Box>
   );
 
@@ -128,6 +170,7 @@ export default function Checkout() {
         </View>
         {summary}
       </View>
+      {noCod && <Banner kind="error">{tr('Cash on delivery is not available in this city. Please contact us on WhatsApp to order.', 'اس شہر میں کیش آن ڈیلیوری دستیاب نہیں۔ آرڈر کے لیے واٹس ایپ پر رابطہ کریں۔')}</Banner>}
       {problems.length > 0 && <Banner kind="error">{tr('Some items are out of stock. Please go back to your cart.', 'کچھ چیزیں ختم ہیں۔ ٹوکری میں واپس جائیں۔')}</Banner>}
       {err && <Banner kind="error">{err}</Banner>}
       {!wide && <Box>{placeBtn}{fine}</Box>}
@@ -160,4 +203,6 @@ const st = StyleSheet.create({
   price: { fontSize: 15, fontWeight: '700', color: S.text },
   hr: { height: 1, backgroundColor: '#E3E6E6' },
   fine: { fontSize: 12.5, color: S.muted, textAlign: 'center' },
+  link: { color: S.link, fontWeight: '700', fontSize: 14 },
+  bad: { color: S.warn, fontSize: 13.5 },
 });

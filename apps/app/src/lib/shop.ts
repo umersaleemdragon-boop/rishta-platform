@@ -16,12 +16,13 @@ export type ShopProduct = {
   description_en: string | null; description_ur: string | null; price_pkr: number; compare_at_pkr: number | null;
   stock: number; max_per_order: number; is_listed: boolean; is_featured: boolean; weight_grams: number | null;
   option1_name: string | null; option2_name: string | null;
+  sale_percent?: number | null; sale_starts_at?: string | null; sale_ends_at?: string | null; reorder_level?: number | null;
   created_at: string; shop_product_images?: ShopImage[]; shop_variants?: ShopVariant[];
 };
 export type ShopSettings = {
   is_open: boolean; shipping_fee_pkr: number; free_shipping_over_pkr: number | null; cod_enabled: boolean; cod_fee_pkr: number;
   bank_transfer_enabled: boolean; easypaisa_enabled: boolean; jazzcash_enabled: boolean; card_enabled: boolean;
-  whatsapp: string | null; notice_en: string | null; notice_ur: string | null; low_stock_at: number;
+  whatsapp: string | null; notice_en: string | null; notice_ur: string | null; low_stock_at: number; per_kg_pkr?: number;
   business_name?: string; business_phone?: string | null; business_address?: string | null; invoice_note?: string | null;
 };
 export type OrderView = {
@@ -32,11 +33,27 @@ export type OrderView = {
   items: { name: string; qty: number; unit_price_pkr: number; slug: string | null }[];
   events: { status: string; at: string }[];
 };
+export type Quote = {
+  subtotal_pkr: number; shipping_pkr: number; cod_fee_pkr: number; discount_pkr: number; total_pkr: number;
+  cod_allowed: boolean; zone: string | null; days_en: string | null; days_ur: string | null;
+  code_status: 'none' | 'ok' | 'invalid' | 'not_started' | 'expired' | 'min_order' | 'used_up' | 'used'; code: string | null; min_order: number | null;
+};
+export function codeMessage(q: Quote | null, tr: (en: string, ur: string) => string): string | null {
+  switch (q?.code_status) {
+    case 'invalid': return tr('This code is not valid.', 'یہ کوڈ درست نہیں۔');
+    case 'not_started': return tr('This code is not active yet.', 'یہ کوڈ ابھی شروع نہیں ہوا۔');
+    case 'expired': return tr('This code has expired.', 'اس کوڈ کی مدت ختم ہو چکی ہے۔');
+    case 'min_order': return tr(`This code needs an order of ${money(q.min_order)} or more.`, `یہ کوڈ ${money(q.min_order)} یا زیادہ کے آرڈر پر چلتا ہے۔`);
+    case 'used_up': return tr('This code has been used up.', 'یہ کوڈ ختم ہو چکا ہے۔');
+    case 'used': return tr('You have already used this code.', 'آپ یہ کوڈ پہلے استعمال کر چکے ہیں۔');
+    default: return null;
+  }
+}
 export type OrderStatus = 'pending' | 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled' | 'returned';
 export type PaymentMethod = 'cod' | 'bank_transfer' | 'easypaisa' | 'jazzcash' | 'card';
 
 export const PRODUCT_COLUMNS =
-  'id,slug,sku,category_id,name_en,name_ur,description_en,description_ur,price_pkr,compare_at_pkr,stock,max_per_order,is_listed,is_featured,weight_grams,option1_name,option2_name,created_at,shop_product_images(id,storage_path,sort),shop_variants(id,product_id,option1,option2,sku,price_pkr,compare_at_pkr,stock,image_id,sort,is_active)';
+  'id,slug,sku,category_id,name_en,name_ur,description_en,description_ur,price_pkr,compare_at_pkr,stock,max_per_order,is_listed,is_featured,weight_grams,option1_name,option2_name,sale_percent,sale_starts_at,sale_ends_at,created_at,shop_product_images(id,storage_path,sort),shop_variants(id,product_id,option1,option2,sku,price_pkr,compare_at_pkr,stock,image_id,sort,is_active)';
 
 // options (size / colour) a customer can buy, in the owner's order
 export const activeVariants = (p: Pick<ShopProduct, 'shop_variants'>) =>
@@ -55,6 +72,17 @@ export const firstImage = (p: Pick<ShopProduct, 'shop_product_images'>) => {
 export const pname = (p: { name_en: string; name_ur: string | null }, lang: string) => (lang === 'ur' && p.name_ur ? p.name_ur : p.name_en);
 export const pdesc = (p: { description_en: string | null; description_ur: string | null }, lang: string) =>
   (lang === 'ur' && p.description_ur ? p.description_ur : p.description_en) ?? '';
+// a timed sale (percentage off) is on right now
+export const saleOn = (p: Pick<ShopProduct, 'sale_percent' | 'sale_starts_at' | 'sale_ends_at'>, now = Date.now()) =>
+  !!p.sale_percent && (!p.sale_starts_at || Date.parse(p.sale_starts_at) <= now) && (!p.sale_ends_at || Date.parse(p.sale_ends_at) > now);
+// what the customer pays for a product or one of its options, and the crossed-out "was" price
+export function shownPrice(p: ShopProduct, v?: ShopVariant | null): { price_pkr: number; compare_at_pkr: number | null } {
+  const base = v?.price_pkr ?? p.price_pkr;
+  const was = v ? (v.compare_at_pkr ?? (v.price_pkr == null ? p.compare_at_pkr : null)) : p.compare_at_pkr;
+  if (!saleOn(p)) return { price_pkr: base, compare_at_pkr: was };
+  const price = base - Math.round((base * (p.sale_percent ?? 0)) / 100);
+  return { price_pkr: price, compare_at_pkr: Math.max(was ?? 0, base) };
+}
 export const percentOff = (p: { price_pkr: number; compare_at_pkr: number | null }) =>
   p.compare_at_pkr && p.compare_at_pkr > p.price_pkr ? Math.round((1 - p.price_pkr / p.compare_at_pkr) * 100) : 0;
 
@@ -86,6 +114,8 @@ export function shopError(message: string | undefined, tr: (en: string, ur: stri
   if (m.includes('shop_closed')) return tr('The shop is closed for new orders right now.', 'دکان ابھی نئے آرڈر نہیں لے رہی۔');
   if (m.includes('choose_option')) return tr('Please choose a size or colour for each item.', 'ہر چیز کا سائز یا رنگ منتخب کریں۔');
   if (m.includes('customer_blocked')) return tr('We cannot take orders from this number online. Please contact us on WhatsApp.', 'اس نمبر سے آن لائن آرڈر نہیں لیا جا سکتا۔ واٹس ایپ پر رابطہ کریں۔');
+  if (m.includes('cod_not_available')) return tr('Cash on delivery is not available in your city. Please contact us on WhatsApp.', 'آپ کے شہر میں کیش آن ڈیلیوری دستیاب نہیں۔ واٹس ایپ پر رابطہ کریں۔');
+  if (m.includes('code_not_valid')) return tr('This discount code cannot be used for this order. Remove it and try again.', 'یہ ڈسکاؤنٹ کوڈ اس آرڈر پر نہیں چل سکتا۔ کوڈ ہٹا کر دوبارہ کوشش کریں۔');
   if (m.includes('invalid_input')) return tr('Please check your name, mobile number and full address.', 'اپنا نام، موبائل نمبر اور پورا پتہ چیک کریں۔');
   if (m.includes('invalid_state')) return tr('This order can no longer be changed.', 'اس آرڈر میں اب تبدیلی نہیں ہو سکتی۔');
   if (/fetch|network|Failed to/i.test(m)) return tr('No internet connection. Please try again.', 'انٹرنیٹ کنکشن نہیں۔ دوبارہ کوشش کریں۔');

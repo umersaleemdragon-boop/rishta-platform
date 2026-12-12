@@ -10,7 +10,7 @@ import { colors, radius, space } from '../../../lib/theme';
 
 type Dash = {
   by_status: Record<string, number>; today_orders: number; today_sales_pkr: number | null; month_sales_pkr: number | null;
-  cod_to_collect_pkr: number | null; products_listed: number; low_stock: { id: string; name: string; stock: number }[];
+  cod_to_collect_pkr: number | null; products_listed: number; low_stock: { id: string; name: string; stock: number }[]; open_pos?: number | null;
 };
 
 export default function ShopDashboard() {
@@ -35,6 +35,7 @@ export default function ShopDashboard() {
         {role === 'owner' && <Stat label="Sales today" value={money(d?.today_sales_pkr)} />}
         {role === 'owner' && <Stat label="Sales this month" value={money(d?.month_sales_pkr)} onPress={() => router.push('/shop-admin/accounts')} />}
         {role === 'owner' && <Stat label="Cash still with couriers" value={money(d?.cod_to_collect_pkr)} onPress={() => router.push('/shop-admin/couriers')} />}
+        {role === 'owner' && <Stat label="Purchases on the way" value={d?.open_pos ?? 0} onPress={() => router.push('/shop-admin/purchases' as never)} />}
         {role !== 'packer' && <Stat label="Take a WhatsApp / phone order" value="+" onPress={() => router.push('/shop-admin/order')} />}
       </View>
       {role !== 'packer' && (

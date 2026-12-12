@@ -6,7 +6,9 @@ import {
   Box, catIcon, catName, catTint, Loading, ProductCard, S, ShopButton, ShopScreen, useGrid, useShopMeta, webTitle,
 } from '../../components/shop';
 import { useI18n, useTr } from '../../lib/i18n';
-import { money, PRODUCT_COLUMNS, type ShopProduct } from '../../lib/shop';
+import { money, PRODUCT_COLUMNS, shownPrice, type ShopProduct } from '../../lib/shop';
+
+const isDeal = (p: ShopProduct) => { const s = shownPrice(p); return (s.compare_at_pkr ?? 0) > s.price_pkr; };
 import { supabase } from '../../lib/supabase';
 
 const PAGE = 40;
@@ -39,7 +41,7 @@ export default function ShopHome() {
     if (catSlug && !cat) { if (cats.length) { setItems([]); setMore(false); } return; }
     let req = supabase.from('shop_products').select(PRODUCT_COLUMNS).eq('is_listed', true);
     if (cat) req = req.eq('category_id', cat.id);
-    if (deals) req = req.not('compare_at_pkr', 'is', null);
+    if (deals) req = req.or('compare_at_pkr.not.is.null,sale_percent.not.is.null');
     if (q) {
       const s = q.replace(/[%_,()]/g, ' ').slice(0, 60);
       req = req.or(`name_en.ilike.%${s}%,name_ur.ilike.%${s}%,sku.ilike.%${s}%`);
@@ -51,7 +53,7 @@ export default function ShopHome() {
     if (error) { setFailed(true); return; }
     setFailed(false);
     let rows = (data ?? []) as unknown as ShopProduct[];
-    if (deals) rows = rows.filter((p) => (p.compare_at_pkr ?? 0) > p.price_pkr);
+    if (deals) rows = rows.filter(isDeal);
     setItems((cur) => (offset === 0 ? rows : [...(cur ?? []), ...rows]));
     setMore((data ?? []).length === PAGE);
   }
@@ -60,9 +62,9 @@ export default function ShopHome() {
   // "Today's deals" strip on the front page
   useEffect(() => {
     if (filtered) return;
-    supabase.from('shop_products').select(PRODUCT_COLUMNS).eq('is_listed', true).not('compare_at_pkr', 'is', null)
+    supabase.from('shop_products').select(PRODUCT_COLUMNS).eq('is_listed', true).or('compare_at_pkr.not.is.null,sale_percent.not.is.null')
       .order('created_at', { ascending: false }).limit(12)
-      .then(({ data }) => setDealItems(((data ?? []) as unknown as ShopProduct[]).filter((p) => (p.compare_at_pkr ?? 0) > p.price_pkr)));
+      .then(({ data }) => setDealItems(((data ?? []) as unknown as ShopProduct[]).filter(isDeal)));
   }, [filtered, attempt]);
 
   const notice = settings ? (lang === 'ur' && settings.notice_ur ? settings.notice_ur : settings.notice_en) : null;

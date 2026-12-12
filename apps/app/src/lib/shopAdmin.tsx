@@ -14,6 +14,10 @@ export const SHOP_NAV: NavItem[] = [
   { href: '/shop-admin/returns', label: 'Returns', icon: 'return-down-back-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/couriers', label: 'Courier payments', icon: 'cash-outline', roles: ['owner'] },
   { href: '/shop-admin/products', label: 'Products', icon: 'pricetags-outline', roles: ['owner', 'manager'] },
+  { href: '/shop-admin/stock', label: 'Stock', icon: 'cube-outline', roles: ['owner', 'manager'] },
+  { href: '/shop-admin/purchases', label: 'Purchases', icon: 'cart-outline', roles: ['owner'] },
+  { href: '/shop-admin/discounts', label: 'Discounts & sales', icon: 'pricetag-outline', roles: ['owner', 'manager'] },
+  { href: '/shop-admin/delivery', label: 'Delivery charges', icon: 'car-outline', roles: ['owner'] },
   { href: '/shop-admin/accounts', label: 'Accounts', icon: 'stats-chart-outline', roles: ['owner'] },
   { href: '/shop-admin/settings', label: 'Shop settings', icon: 'settings-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/team', label: 'Shop team', icon: 'people-circle-outline', roles: ['owner'] },
@@ -91,6 +95,60 @@ export const waLink = (phone: string, text?: string) =>
 // Pakistan date (YYYY-MM-DD) for date fields
 export const pkDate = (d = new Date()) => new Date(d.getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10);
 export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+// a Pakistan calendar day as a moment: the start of that day, or the start of the next day (an "until and including" date)
+export const dayStart = (d: string) => `${d}T00:00:00+05:00`;
+export const dayEndExclusive = (d: string) => new Date(Date.parse(`${d}T00:00:00+05:00`) + 86400000).toISOString();
+// back from a stored moment to the Pakistan day shown in a form
+export const toDay = (iso: string | null | undefined, end = false) => (iso ? pkDate(new Date(Date.parse(iso) - (end ? 1000 : 0))) : '');
+
+export type Zone = { id: string; name: string; cities: string[]; fee_pkr: number; free_over_pkr: number | null; cod_fee_pkr: number | null;
+  cod_allowed: boolean; per_kg_pkr: number | null; days_en: string | null; days_ur: string | null; sort: number; is_active: boolean };
+const cityKey = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+// the same rules the server uses (private.shop_delivery)
+export function deliveryFor(zones: Zone[], s: { shipping_fee_pkr: number; free_shipping_over_pkr: number | null; cod_fee_pkr: number; per_kg_pkr?: number },
+  city: string, sub: number, grams: number) {
+  const z = [...zones].filter((x) => x.is_active).sort((x, y) => x.sort - y.sort).find((x) => x.cities.some((c) => cityKey(c) === cityKey(city)));
+  const kg = Math.ceil(Math.max(grams - 1000, 0) / 1000);
+  if (z) {
+    return { fee: z.free_over_pkr != null && sub >= z.free_over_pkr ? 0 : z.fee_pkr + kg * (z.per_kg_pkr ?? s.per_kg_pkr ?? 0),
+      cod_fee: z.cod_fee_pkr ?? s.cod_fee_pkr, cod_allowed: z.cod_allowed, zone: z.name };
+  }
+  return { fee: s.free_shipping_over_pkr != null && sub >= s.free_shipping_over_pkr ? 0 : s.shipping_fee_pkr + kg * (s.per_kg_pkr ?? 0),
+    cod_fee: s.cod_fee_pkr, cod_allowed: true, zone: null as string | null };
+}
+
+// ------------------------------------------------------------------ CSV ----
+const cell = (v: unknown) => { const t = v == null ? '' : String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+export const toCsv = (head: string[], rows: unknown[][]) => [head, ...rows].map((r) => r.map(cell).join(',')).join('\n');
+export function downloadCsv(name: string, text: string) {
+  if (typeof document === 'undefined') return false;
+  const url = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }));
+  const el = document.createElement('a'); el.href = url; el.download = name; document.body.appendChild(el); el.click(); el.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+}
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = []; let row: string[] = []; let cur = ''; let q = false;
+  const t = text.replace(/^\ufeff/, '');
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) { if (ch === '"' && t[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; continue; }
+    if (ch === '"') q = true;
+    else if (ch === ',' || ch === '\t') { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+export function pickTextFile(): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (typeof document === 'undefined') { resolve(null); return; }
+    const el = document.createElement('input'); el.type = 'file'; el.accept = '.csv,text/csv,text/plain';
+    el.onchange = () => { const f = el.files?.[0]; if (!f || f.size > 2_000_000) { resolve(null); return; } f.text().then(resolve, () => resolve(null)); };
+    el.click();
+  });
+}
 
 export const adminShopError = (m?: string, hint?: string | null) => {
   const s = `${m ?? ''} ${hint ?? ''}`;

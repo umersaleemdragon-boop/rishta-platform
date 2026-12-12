@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { hasOptions, lineKey, PRODUCT_COLUMNS, useCart, variantLabel, type ShopProduct, type ShopSettings, type ShopVariant } from '../lib/shop';
+import { hasOptions, lineKey, PRODUCT_COLUMNS, shownPrice, useCart, variantLabel, type ShopProduct, type ShopSettings, type ShopVariant } from '../lib/shop';
 import { supabase } from '../lib/supabase';
 import { S } from './shop';
 
@@ -29,7 +29,7 @@ export function useCartProducts() {
       v = (p.shop_variants ?? []).find((x) => x.id === l.v && x.is_active) ?? null;
       if (!v) return [];
     } else if (l.v) return [];
-    return [{ ...l, p, v, key: lineKey(l), price: v?.price_pkr ?? p.price_pkr, stock: v ? v.stock : p.stock,
+    return [{ ...l, p, v, key: lineKey(l), price: shownPrice(p, v).price_pkr, stock: v ? v.stock : p.stock,
       option: v ? variantLabel(v) : null }];
   });
   const subtotal = lines.reduce((n, l) => n + l.price * l.qty, 0);

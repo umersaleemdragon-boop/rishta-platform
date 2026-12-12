@@ -14,11 +14,11 @@ import { pickImage, prepareImage } from '../../../../lib/upload';
 type Form = {
   name_en: string; name_ur: string; slug: string; sku: string; category_id: string | null; price: string; compare: string;
   max: string; weight: string; desc_en: string; desc_ur: string; listed: boolean; featured: boolean; opt1: string; opt2: string;
-  reorder: string; sale: string; saleFrom: string; saleTo: string;
+  reorder: string; sale: string; saleFrom: string; saleTo: string; seoTitle: string; seoDesc: string;
 };
 type Costs = { avg_unit_cost: number; last_unit_cost: number | null; last_landed: number | null; supplier: string | null; notes: string | null };
 type Move = { id: number; kind: string; variant_id: string | null; qty: number; unit_cost: number | null; freight_total: number; other_total: number; supplier: string | null; note: string | null; created_at: string };
-const empty: Form = { name_en: '', name_ur: '', slug: '', sku: '', category_id: null, price: '', compare: '', max: '10', weight: '', desc_en: '', desc_ur: '', listed: false, featured: false, opt1: '', opt2: '', reorder: '', sale: '', saleFrom: '', saleTo: '' };
+const empty: Form = { name_en: '', name_ur: '', slug: '', sku: '', category_id: null, price: '', compare: '', max: '10', weight: '', desc_en: '', desc_ur: '', listed: false, featured: false, opt1: '', opt2: '', reorder: '', sale: '', saleFrom: '', saleTo: '', seoTitle: '', seoDesc: '' };
 const num = (s: string) => s.replace(/[^\d]/g, '');
 
 export default function ProductEditor() {
@@ -47,7 +47,8 @@ export default function ProductEditor() {
         weight: prod.weight_grams ? String(prod.weight_grams) : '', desc_en: prod.description_en ?? '', desc_ur: prod.description_ur ?? '',
         listed: prod.is_listed, featured: prod.is_featured, opt1: prod.option1_name ?? '', opt2: prod.option2_name ?? '',
         reorder: prod.reorder_level != null ? String(prod.reorder_level) : '', sale: prod.sale_percent ? String(prod.sale_percent) : '',
-        saleFrom: toDay(prod.sale_starts_at), saleTo: toDay(prod.sale_ends_at, true) });
+        saleFrom: toDay(prod.sale_starts_at), saleTo: toDay(prod.sale_ends_at, true),
+        seoTitle: prod.seo_title ?? '', seoDesc: prod.seo_description ?? '' });
       setSlugTouched(true);
     }
     if (owner) {
@@ -84,6 +85,7 @@ export default function ProductEditor() {
       is_listed: f.listed, is_featured: f.featured,
       option1_name: f.opt1.trim().slice(0, 30) || null, option2_name: f.opt1.trim() ? f.opt2.trim().slice(0, 30) || null : null,
       reorder_level: f.reorder ? Number(num(f.reorder)) : null, sale_percent: sale,
+      seo_title: f.seoTitle.trim().slice(0, 70) || null, seo_description: f.seoDesc.trim().slice(0, 170) || null,
       sale_starts_at: sale && f.saleFrom ? dayStart(f.saleFrom) : null, sale_ends_at: sale && f.saleTo ? dayEndExclusive(f.saleTo) : null,
     };
     setBusy(true);
@@ -134,6 +136,7 @@ export default function ProductEditor() {
         </View>
         <Field label="Description (English)" value={f.desc_en} onChangeText={set('desc_en')} multiline />
         <Field label="Description (Urdu)" value={f.desc_ur} onChangeText={set('desc_ur')} multiline />
+        <SeoFields f={f} set={set} />
         <Field label="Web address" help="Small letters, numbers and dashes" value={f.slug} onChangeText={(v) => { setSlugTouched(true); set('slug')(v.toLowerCase().replace(/[^a-z0-9-]/g, '')); }} autoCapitalize="none" />
         <View style={styles.two}>
           <View style={styles.col}><Field label="Option name (for example Size)" help="Leave empty if this product has no sizes or colours" value={f.opt1} onChangeText={set('opt1')} testID="p-opt1" /></View>
@@ -446,3 +449,21 @@ const styles = StyleSheet.create({
   calc: { fontSize: 14, color: colors.success, fontWeight: '700' },
   move: { fontSize: 13, color: colors.text },
 });
+
+// How this product shows on Google and in WhatsApp link previews (empty = made from the name and description).
+function SeoFields({ f, set }: { f: Form; set: <K extends keyof Form>(k: K) => (v: Form[K]) => void }) {
+  const title = f.seoTitle.trim() || `${f.name_en.trim() || 'Product name'} | Zaujyn Shop`;
+  const desc = f.seoDesc.trim() || f.desc_en.trim().replace(/\s+/g, ' ').slice(0, 160) || 'Cash on delivery all over Pakistan.';
+  return (
+    <View style={{ gap: space(2), marginTop: space(2) }}>
+      <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>Google search text (optional)</Text>
+      <Field label={`Title (${f.seoTitle.trim().length}/70)`} value={f.seoTitle} onChangeText={set('seoTitle')} maxLength={70} testID="p-seo-title" />
+      <Field label={`Description (${f.seoDesc.trim().length}/170)`} value={f.seoDesc} onChangeText={set('seoDesc')} maxLength={170} multiline testID="p-seo-desc" />
+      <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: space(3), backgroundColor: '#fff', gap: 2 }}>
+        <Text style={{ fontSize: 12.5, color: '#202124' }}>zaujyn.com › shop › p › {f.slug || '…'}</Text>
+        <Text style={{ fontSize: 17, color: '#1a0dab' }} numberOfLines={1}>{title}</Text>
+        <Text style={{ fontSize: 13, color: '#4d5156' }} numberOfLines={2}>{desc}</Text>
+      </View>
+    </View>
+  );
+}

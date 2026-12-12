@@ -2,9 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { EmptyState, Icon } from '../../../components/kit';
-import { Box, catName, Loading, Price, QtyStepper, S, ShopButton, ShopScreen, useShopMeta, webTitle } from '../../../components/shop';
+import { Box, catName, Loading, Price, ProductCard, QtyStepper, S, ShopButton, ShopScreen, Stars, useGrid, useShopMeta } from '../../../components/shop';
+import { ProductReviews } from '../../../components/ShopReviews';
+import { Field } from '../../../components/ui';
+import { copyText } from '../../../lib/clipboard';
 import { useI18n, useTr } from '../../../lib/i18n';
-import { activeVariants, cartApi, hasOptions, imageUrl, money, pdesc, pname, PRODUCT_COLUMNS, shownPrice, variantLabel, type ShopProduct } from '../../../lib/shop';
+import {
+  activeVariants, cartApi, hasOptions, imageUrl, money, pdesc, pname, PRODUCT_COLUMNS, productUrl, shareOnWhatsApp, shopError, shownPrice,
+  variantLabel, webMeta, type ShopProduct, type ShopVariant,
+} from '../../../lib/shop';
 import { supabase } from '../../../lib/supabase';
 
 export default function ProductPage() {
@@ -36,7 +42,10 @@ export default function ProductPage() {
         setO1(vs.length === 1 ? vs[0].option1 : null); setO2(vs.length === 1 ? vs[0].option2 : null);
       });
   }, [slug, attempt]);
-  useEffect(() => { if (p) webTitle(`${p.name_en} · Zaujyn Shop`); }, [p]);
+  useEffect(() => {
+    if (p) webMeta(p.seo_title || `${p.name_en} · Zaujyn Shop`, p.seo_description || p.description_en?.replace(/\s+/g, ' ').slice(0, 160));
+  }, [p]);
+  const scroll = () => { if (typeof document !== 'undefined') document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' }); };
 
   if (p === undefined) return <ShopScreen><Loading /></ShopScreen>;
   if (failed) {
@@ -107,6 +116,12 @@ export default function ProductPage() {
   const info = (
     <View style={{ flex: 1, minWidth: 0, gap: 10 }}>
       <Text style={[st.name, align]}>{pname(p, lang)}</Text>
+      {p.rating_count ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={{ fontSize: 14, color: S.text }}>{Number(p.rating_avg ?? 0).toFixed(1)}</Text>
+          <Stars value={Number(p.rating_avg ?? 0)} count={p.rating_count} size={16} onPress={scroll} />
+        </View>
+      ) : null}
       <Text style={st.byline}>{tr('Sold by', 'فروخت کنندہ')} <Text style={{ color: S.link, fontWeight: '600' }}>Zaujyn Shop</Text>
         {p.sku ? `  ·  ${tr('Code', 'کوڈ')}: ${p.sku}` : ''}</Text>
       <View style={st.hr} />
@@ -182,6 +197,8 @@ export default function ProductPage() {
       <ShopButton testID="buy-now" kind="buy" disabled={(max <= 0 && !(opts && !v)) || settings?.is_open === false} title={tr('Buy now', 'ابھی خریدیں')}
         onPress={() => addToCart(true)} />
       {added && <ShopButton kind="plain" title={tr('Go to cart', 'ٹوکری دیکھیں')} onPress={() => router.push('/shop/cart')} />}
+      {stock <= 0 && (!opts || v) ? <NotifyMe p={p} v={v} /> : null}
+      <ShareRow p={p} />
       <View style={st.facts}>
         <Fact k={tr('Ships from', 'ترسیل')} v="Zaujyn Shop" />
         <Fact k={tr('Sold by', 'فروخت کنندہ')} v="Zaujyn Shop" />
@@ -205,7 +222,88 @@ export default function ProductPage() {
           {wide ? <>{info}{buyBox}</> : <View style={{ flex: 1, width: mid ? undefined : '100%', gap: 16 }}>{info}{buyBox}</View>}
         </View>
       </Box>
+      <ProductReviews p={p} />
+      <MoreLikeThis p={p} />
     </ShopScreen>
+  );
+}
+
+// Out of stock: leave a mobile number and the shop sends a WhatsApp when it is back.
+function NotifyMe({ p, v }: { p: ShopProduct; v: ShopVariant | null }) {
+  const tr = useTr();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState(false);
+  useEffect(() => { setDone(false); setErr(null); }, [p.id, v?.id]);
+  if (done) {
+    return (
+      <View style={st.notify}><Icon name="checkmark-circle" size={20} color={S.ok} />
+        <Text style={{ flex: 1, color: S.ok, fontWeight: '700' }}>{tr('Done! We will send you a WhatsApp when it is back.', 'ہو گیا! واپس آنے پر ہم آپ کو واٹس ایپ کریں گے۔')}</Text></View>
+    );
+  }
+  if (!open) return <ShopButton kind="dark" icon="notifications-outline" testID="notify-open" title={tr('Tell me when it is back', 'واپس آنے پر بتائیں')} onPress={() => setOpen(true)} />;
+  async function send() {
+    if (!/^(0?3\d{9}|923\d{9})$/.test(phone.replace(/\D/g, ''))) { setErr(tr('Write a mobile number like 03001234567', 'موبائل نمبر اس طرح لکھیں: 03001234567')); return; }
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc('shop_request_stock_alert', { p_product: p.id, p_variant: v?.id ?? null, p_phone: phone, p_name: name.trim() || null });
+    setBusy(false);
+    if (error) { setErr(shopError(error.message, tr)); return; }
+    setDone(true);
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={{ fontSize: 13.5, color: S.text }}>{tr('Leave your WhatsApp number. We will message you once when this is back in stock.',
+        'اپنا واٹس ایپ نمبر لکھیں۔ یہ چیز واپس آنے پر ہم آپ کو ایک بار پیغام بھیجیں گے۔')}</Text>
+      <Field label={tr('Your name', 'آپ کا نام')} value={name} onChangeText={setName} maxLength={60} />
+      <Field label={tr('WhatsApp number', 'واٹس ایپ نمبر')} value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="03001234567"
+        error={err} testID="notify-phone" />
+      <ShopButton kind="dark" title={tr('Notify me', 'مجھے بتائیں')} loading={busy} onPress={send} testID="notify-send" />
+    </View>
+  );
+}
+
+function ShareRow({ p }: { p: ShopProduct }) {
+  const { lang } = useI18n();
+  const tr = useTr();
+  const [copied, setCopied] = useState(false);
+  const url = productUrl(p.slug);
+  return (
+    <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+      <Pressable accessibilityRole="link" testID="share-whatsapp" style={st.share}
+        onPress={() => { if (typeof window !== 'undefined') window.open(shareOnWhatsApp(`${pname(p, lang)} – ${url}`), '_blank', 'noopener'); }}>
+        <Icon name="logo-whatsapp" size={18} color="#1DA851" /><Text style={st.shareText}>{tr('Share', 'شیئر کریں')}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" testID="share-copy" style={st.share}
+        onPress={() => copyText(url).then((ok) => { if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1800); } })}>
+        <Icon name={copied ? 'checkmark' : 'link-outline'} size={18} color={S.link} />
+        <Text style={st.shareText}>{copied ? tr('Link copied', 'لنک کاپی ہو گیا') : tr('Copy link', 'لنک کاپی کریں')}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// Other products from the same category
+function MoreLikeThis({ p }: { p: ShopProduct }) {
+  const tr = useTr();
+  const { gap, cardWidth } = useGrid();
+  const [items, setItems] = useState<ShopProduct[]>([]);
+  useEffect(() => {
+    let req = supabase.from('shop_products').select(PRODUCT_COLUMNS).eq('is_listed', true).neq('id', p.id);
+    if (p.category_id) req = req.eq('category_id', p.category_id);
+    req.order('is_featured', { ascending: false }).order('created_at', { ascending: false }).limit(10)
+      .then(({ data }) => setItems((data ?? []) as unknown as ShopProduct[]));
+  }, [p.id, p.category_id]);
+  if (!items.length) return null;
+  return (
+    <Box>
+      <Text style={{ fontSize: 20, fontWeight: '800', color: S.text }}>{tr('More like this', 'اسی طرح کی مزید چیزیں')}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap }}>
+        {items.map((x) => <ProductCard key={x.id} p={x} width={Math.min(cardWidth, 200)} />)}
+      </ScrollView>
+    </Box>
   );
 }
 
@@ -240,4 +338,7 @@ const st = StyleSheet.create({
   stock: { fontSize: 17, fontWeight: '600' },
   added: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   facts: { gap: 4, marginTop: 4 },
+  notify: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#E6F4EA', borderRadius: 6, padding: 10 },
+  share: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
+  shareText: { color: S.link, fontSize: 14, fontWeight: '600' },
 });

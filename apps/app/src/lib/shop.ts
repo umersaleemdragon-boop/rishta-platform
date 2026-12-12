@@ -16,6 +16,7 @@ export type ShopProduct = {
   description_en: string | null; description_ur: string | null; price_pkr: number; compare_at_pkr: number | null;
   stock: number; max_per_order: number; is_listed: boolean; is_featured: boolean; weight_grams: number | null;
   option1_name: string | null; option2_name: string | null;
+  rating_avg?: number | null; rating_count?: number; seo_title?: string | null; seo_description?: string | null;
   sale_percent?: number | null; sale_starts_at?: string | null; sale_ends_at?: string | null; reorder_level?: number | null;
   created_at: string; shop_product_images?: ShopImage[]; shop_variants?: ShopVariant[];
 };
@@ -24,7 +25,40 @@ export type ShopSettings = {
   bank_transfer_enabled: boolean; easypaisa_enabled: boolean; jazzcash_enabled: boolean; card_enabled: boolean;
   whatsapp: string | null; notice_en: string | null; notice_ur: string | null; low_stock_at: number; per_kg_pkr?: number;
   business_name?: string; business_phone?: string | null; business_address?: string | null; invoice_note?: string | null;
+  home_sections?: HomeSection[]; seo_title?: string | null; seo_description?: string | null;
+  reviews_enabled?: boolean; reviews_auto_publish?: boolean;
 };
+// the parts of the shop's front page, in the order the owner chose
+export type HomeSection = 'banners' | 'categories' | 'perks' | 'deals' | 'collections' | 'new' | 'all';
+export const HOME_SECTIONS: { code: HomeSection; en: string; help: string }[] = [
+  { code: 'banners', en: 'Banners (big slides)', help: 'The slides at the top. When there are none, the standard welcome panel is shown.' },
+  { code: 'categories', en: 'Shop by category', help: 'Tiles for each category.' },
+  { code: 'perks', en: 'Delivery promises', help: 'Cash on delivery, call to confirm, courier, tracking.' },
+  { code: 'deals', en: "Today's deals", help: 'Products with an old price or a running sale.' },
+  { code: 'collections', en: 'Collections', help: 'Your hand-picked groups that are set to show on the home page.' },
+  { code: 'new', en: 'New arrivals', help: 'The newest products.' },
+  { code: 'all', en: 'All products', help: 'The full product grid with sorting. Always shown.' },
+];
+export const DEFAULT_SECTIONS: HomeSection[] = ['banners', 'categories', 'perks', 'deals', 'collections', 'new', 'all'];
+export type ShopBanner = {
+  id: string; title_en: string; title_ur: string | null; subtitle_en: string | null; subtitle_ur: string | null;
+  button_en: string | null; button_ur: string | null; link: string | null; image_path: string | null;
+  theme: BannerTheme; starts_at: string | null; ends_at: string | null; sort: number; is_active: boolean;
+};
+export type BannerTheme = 'gold' | 'navy' | 'rose' | 'green' | 'sky';
+export const BANNER_THEMES: Record<BannerTheme, { bg: string; fg: string; sub: string; edge: string; label: string }> = {
+  gold: { bg: '#FCEFD9', fg: '#0F1111', sub: '#3D3D3D', edge: '#F1D9AE', label: 'Gold' },
+  navy: { bg: '#0F1B2D', fg: '#FFFFFF', sub: '#C9D1DD', edge: '#0F1B2D', label: 'Navy' },
+  rose: { bg: '#FBE7EE', fg: '#3B0D1F', sub: '#5B3443', edge: '#F2C9D7', label: 'Rose' },
+  green: { bg: '#E3F3EA', fg: '#0B3B26', sub: '#2E5A45', edge: '#BFE1C9', label: 'Green' },
+  sky: { bg: '#E3F0FB', fg: '#0B2A4A', sub: '#2E4D6B', edge: '#C3DDF5', label: 'Sky' },
+};
+export type ShopCollection = {
+  id: string; slug: string; name_en: string; name_ur: string | null; description_en: string | null; description_ur: string | null;
+  show_on_home: boolean; sort: number; is_active: boolean;
+};
+export type ShopReview = { id: string; product_id: string; rating: number; body: string | null; name: string; city: string | null;
+  reply: string | null; replied_at: string | null; created_at: string };
 export type OrderView = {
   order_no: string; token: string; status: OrderStatus; payment_method: PaymentMethod; payment_status: string;
   customer_name: string; city: string; phone_last4: string; subtotal_pkr: number; shipping_pkr: number; cod_fee_pkr: number;
@@ -53,7 +87,7 @@ export type OrderStatus = 'pending' | 'confirmed' | 'packed' | 'shipped' | 'deli
 export type PaymentMethod = 'cod' | 'bank_transfer' | 'easypaisa' | 'jazzcash' | 'card';
 
 export const PRODUCT_COLUMNS =
-  'id,slug,sku,category_id,name_en,name_ur,description_en,description_ur,price_pkr,compare_at_pkr,stock,max_per_order,is_listed,is_featured,weight_grams,option1_name,option2_name,sale_percent,sale_starts_at,sale_ends_at,created_at,shop_product_images(id,storage_path,sort),shop_variants(id,product_id,option1,option2,sku,price_pkr,compare_at_pkr,stock,image_id,sort,is_active)';
+  'id,slug,sku,category_id,name_en,name_ur,description_en,description_ur,price_pkr,compare_at_pkr,stock,max_per_order,is_listed,is_featured,weight_grams,option1_name,option2_name,sale_percent,sale_starts_at,sale_ends_at,rating_avg,rating_count,seo_title,seo_description,created_at,shop_product_images(id,storage_path,sort),shop_variants(id,product_id,option1,option2,sku,price_pkr,compare_at_pkr,stock,image_id,sort,is_active)';
 
 // options (size / colour) a customer can buy, in the owner's order
 export const activeVariants = (p: Pick<ShopProduct, 'shop_variants'>) =>
@@ -116,6 +150,7 @@ export function shopError(message: string | undefined, tr: (en: string, ur: stri
   if (m.includes('customer_blocked')) return tr('We cannot take orders from this number online. Please contact us on WhatsApp.', 'اس نمبر سے آن لائن آرڈر نہیں لیا جا سکتا۔ واٹس ایپ پر رابطہ کریں۔');
   if (m.includes('cod_not_available')) return tr('Cash on delivery is not available in your city. Please contact us on WhatsApp.', 'آپ کے شہر میں کیش آن ڈیلیوری دستیاب نہیں۔ واٹس ایپ پر رابطہ کریں۔');
   if (m.includes('code_not_valid')) return tr('This discount code cannot be used for this order. Remove it and try again.', 'یہ ڈسکاؤنٹ کوڈ اس آرڈر پر نہیں چل سکتا۔ کوڈ ہٹا کر دوبارہ کوشش کریں۔');
+  if (m.includes('already_reviewed')) return tr('You have already reviewed this item. Thank you!', 'آپ اس چیز پر پہلے ہی رائے دے چکے ہیں۔ شکریہ!');
   if (m.includes('invalid_input')) return tr('Please check your name, mobile number and full address.', 'اپنا نام، موبائل نمبر اور پورا پتہ چیک کریں۔');
   if (m.includes('invalid_state')) return tr('This order can no longer be changed.', 'اس آرڈر میں اب تبدیلی نہیں ہو سکتی۔');
   if (/fetch|network|Failed to/i.test(m)) return tr('No internet connection. Please try again.', 'انٹرنیٹ کنکشن نہیں۔ دوبارہ کوشش کریں۔');
@@ -178,3 +213,40 @@ export const saveCustomer = (c: Customer) => write(CUSTOMER_KEY, { ...c, note: '
 
 export const slugify = (s: string) =>
   s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70) || 'item';
+
+// ------------------------------------------------------------ campaigns ----
+// When someone arrives from a campaign link (zaujyn.com/shop?utm_source=facebook&utm_campaign=eid), the
+// campaign is kept on this phone for 30 days and sent with their order, so the shop can see which posts sell.
+const UTM_KEY = 'zaujyn-utm';
+export type Campaign = { source: string; medium?: string; campaign?: string; at: number };
+const clean = (v: string | null) => (v ? v.trim().toLowerCase().slice(0, 60) : '');
+export function captureCampaign() {
+  if (!canStore()) return;
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const source = clean(q.get('utm_source') ?? q.get('ref'));
+    if (!source) return;
+    write(UTM_KEY, { source, medium: clean(q.get('utm_medium')) || undefined, campaign: clean(q.get('utm_campaign')) || undefined, at: Date.now() });
+  } catch { /* ignore */ }
+}
+export function currentCampaign(): Omit<Campaign, 'at'> | null {
+  const c = read<Campaign | null>(UTM_KEY, null);
+  if (!c || typeof c.source !== 'string' || !c.at || Date.now() - c.at > 30 * 86400000) return null;
+  return { source: c.source, medium: c.medium, campaign: c.campaign };
+}
+
+// ------------------------------------------------------------ links ----
+export const SITE = 'https://zaujyn.com';
+export const productUrl = (slug: string) => `${SITE}/shop/p/${slug}`;
+export const shareOnWhatsApp = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+// page title and description for this page (search engines get them from the server too)
+export function webMeta(title: string, description?: string | null) {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+  document.title = title;
+  if (description) {
+    let el = document.querySelector('meta[name="description"]');
+    if (!el) { el = document.createElement('meta'); el.setAttribute('name', 'description'); document.head.appendChild(el); }
+    el.setAttribute('content', description.slice(0, 170));
+  }
+}

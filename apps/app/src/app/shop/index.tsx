@@ -1,30 +1,58 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { EmptyState, Icon } from '../../components/kit';
 import {
-  Box, catIcon, catName, catTint, Loading, ProductCard, S, ShopButton, ShopScreen, useGrid, useShopMeta, webTitle,
+  Box, catIcon, catName, catTint, Loading, ProductCard, S, ShopButton, ShopScreen, useGrid, useShopMeta,
 } from '../../components/shop';
+import { BannerCarousel } from '../../components/ShopBanners';
 import { useI18n, useTr } from '../../lib/i18n';
-import { money, PRODUCT_COLUMNS, shownPrice, type ShopProduct } from '../../lib/shop';
+import {
+  DEFAULT_SECTIONS, money, PRODUCT_COLUMNS, shownPrice, webMeta, type HomeSection, type ShopBanner, type ShopCollection, type ShopProduct,
+} from '../../lib/shop';
+import { supabase } from '../../lib/supabase';
 
 const isDeal = (p: ShopProduct) => { const s = shownPrice(p); return (s.compare_at_pkr ?? 0) > s.price_pkr; };
-import { supabase } from '../../lib/supabase';
+const colName = (c: ShopCollection, lang: string) => (lang === 'ur' && c.name_ur ? c.name_ur : c.name_en);
+const colDesc = (c: ShopCollection, lang: string) => (lang === 'ur' && c.description_ur ? c.description_ur : c.description_en);
+
+// products of the given collections, in the order the owner set (one query for all of them)
+async function collectionProducts(ids: string[]): Promise<Record<string, ShopProduct[]>> {
+  if (!ids.length) return {};
+  const { data: links } = await supabase.from('shop_collection_items').select('collection_id,product_id,sort').in('collection_id', ids)
+    .order('sort').limit(1000);
+  const rows = (links ?? []) as { collection_id: string; product_id: string; sort: number }[];
+  const pids = [...new Set(rows.map((r) => r.product_id))];
+  if (!pids.length) return {};
+  const { data } = await supabase.from('shop_products').select(PRODUCT_COLUMNS).eq('is_listed', true).in('id', pids.slice(0, 300));
+  const byId = new Map(((data ?? []) as unknown as ShopProduct[]).map((p) => [p.id, p]));
+  const out: Record<string, ShopProduct[]> = {};
+  rows.forEach((r) => { const p = byId.get(r.product_id); if (p) (out[r.collection_id] ??= []).push(p); });
+  return out;
+}
 
 const PAGE = 40;
 type Sort = 'featured' | 'new' | 'low' | 'high';
 
-// zaujyn.com/shop — store front. ?q= search, ?cat=<slug> category, ?deals=1 discounted items.
+// zaujyn.com/shop — store front. ?q= search, ?cat=<slug> category, ?deals=1 discounted items, ?col=<slug> a collection.
+// The front page shows the sections the owner chose, in their order (Shop admin → Storefront).
 export default function ShopHome() {
   const { lang } = useI18n();
   const tr = useTr();
-  const params = useLocalSearchParams<{ q?: string; cat?: string; deals?: string }>();
+  const params = useLocalSearchParams<{ q?: string; cat?: string; deals?: string; col?: string }>();
   const q = typeof params.q === 'string' ? params.q.trim() : '';
   const catSlug = typeof params.cat === 'string' ? params.cat : '';
+  const colSlug = typeof params.col === 'string' ? params.col : '';
   const deals = params.deals === '1';
   const { cats, settings } = useShopMeta();
   const cat = cats.find((c) => c.slug === catSlug) ?? null;
-  const filtered = !!(q || catSlug || deals);
+  const filtered = !!(q || catSlug || deals || colSlug);
+  const [banners, setBanners] = useState<ShopBanner[]>([]);
+  const [cols, setCols] = useState<ShopCollection[] | null>(null);
+  const [colItems, setColItems] = useState<Record<string, ShopProduct[]>>({});
+  const [newItems, setNewItems] = useState<ShopProduct[]>([]);
+  const col = cols?.find((c) => c.slug === colSlug) ?? null;
+  const sections: HomeSection[] = settings?.home_sections?.length ? settings.home_sections : DEFAULT_SECTIONS;
   const { gap, cardWidth } = useGrid();
   const [sort, setSort] = useState<Sort>('featured');
   const [items, setItems] = useState<ShopProduct[] | null>(null);
@@ -34,11 +62,41 @@ export default function ShopHome() {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    webTitle(q ? `${q} · Zaujyn Shop` : cat ? `${cat.name_en} · Zaujyn Shop` : 'Zaujyn Shop · Wedding items, clothes, jewellery, gifts & toys');
-  }, [q, cat]);
+    const home = settings?.seo_title || 'Zaujyn Shop · Wedding items, clothes, jewellery, gifts & toys';
+    webMeta(q ? `${q} · Zaujyn Shop` : cat ? `${cat.name_en} · Zaujyn Shop` : col ? `${col.name_en} · Zaujyn Shop` : home,
+      !filtered ? settings?.seo_description : col?.description_en);
+  }, [q, cat, col, filtered, settings?.seo_title, settings?.seo_description]);
+
+  // banners and collections (the shared list is also used for ?col= pages)
+  useEffect(() => {
+    supabase.from('shop_collections').select('*').eq('is_active', true).order('sort').order('name_en')
+      .then(({ data }) => setCols((data ?? []) as ShopCollection[]));
+  }, [attempt]);
+  useEffect(() => {
+    if (filtered) return;
+    supabase.from('shop_banners').select('*').order('sort').order('created_at', { ascending: false }).limit(8)
+      .then(({ data }) => setBanners(((data ?? []) as ShopBanner[]).filter((b) => b.is_active)));
+    supabase.from('shop_products').select(PRODUCT_COLUMNS).eq('is_listed', true).order('created_at', { ascending: false }).limit(12)
+      .then(({ data }) => setNewItems((data ?? []) as unknown as ShopProduct[]));
+  }, [filtered, attempt]);
+  useEffect(() => {
+    if (!cols) return;
+    const home = filtered ? [] : cols.filter((c) => c.show_on_home).map((c) => c.id);
+    collectionProducts(home).then(setColItems);
+  }, [cols, filtered]);
 
   async function load(offset: number) {
     if (catSlug && !cat) { if (cats.length) { setItems([]); setMore(false); } return; }
+    if (colSlug) {
+      if (!cols) return;
+      if (!col) { setItems([]); setMore(false); return; }
+      const all = (await collectionProducts([col.id]))[col.id] ?? [];
+      setFailed(false);
+      const sorted = sort === 'featured' ? all : [...all].sort((a, b) => (sort === 'new' ? b.created_at.localeCompare(a.created_at)
+        : sort === 'low' ? shownPrice(a).price_pkr - shownPrice(b).price_pkr : shownPrice(b).price_pkr - shownPrice(a).price_pkr));
+      setItems(sorted); setMore(false);
+      return;
+    }
     let req = supabase.from('shop_products').select(PRODUCT_COLUMNS).eq('is_listed', true);
     if (cat) req = req.eq('category_id', cat.id);
     if (deals) req = req.or('compare_at_pkr.not.is.null,sale_percent.not.is.null');
@@ -57,7 +115,7 @@ export default function ShopHome() {
     setItems((cur) => (offset === 0 ? rows : [...(cur ?? []), ...rows]));
     setMore((data ?? []).length === PAGE);
   }
-  useEffect(() => { setItems(null); load(0); }, [q, catSlug, deals, sort, attempt, cats.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setItems(null); load(0); }, [q, catSlug, colSlug, deals, sort, attempt, cats.length, cols]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "Today's deals" strip on the front page
   useEffect(() => {
@@ -68,8 +126,35 @@ export default function ShopHome() {
   }, [filtered, attempt]);
 
   const notice = settings ? (lang === 'ur' && settings.notice_ur ? settings.notice_ur : settings.notice_en) : null;
-  const title = q ? tr(`Results for "${q}"`, `"${q}" کے نتائج`) : cat ? catName(cat, lang) : deals ? tr("Today's deals", 'آج کی آفرز')
-    : tr('All products', 'تمام چیزیں');
+  const title = q ? tr(`Results for "${q}"`, `"${q}" کے نتائج`) : cat ? catName(cat, lang) : col ? colName(col, lang)
+    : deals ? tr("Today's deals", 'آج کی آفرز') : tr('All products', 'تمام چیزیں');
+  const clear = { q: undefined, cat: undefined, deals: undefined, col: undefined };
+  const row = (key: string, head: string, list: ShopProduct[], more?: () => void, sub?: string | null) => (
+    <Box key={key}>
+      <View style={st.secHead}>
+        <View style={{ flex: 1, minWidth: 180, gap: 2 }}>
+          <Text style={st.h2}>{head}</Text>
+          {sub ? <Text style={st.count}>{sub}</Text> : null}
+        </View>
+        {more && <Pressable accessibilityRole="link" onPress={more}><Text style={st.link}>{tr('See all', 'سب دیکھیں')}</Text></Pressable>}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap }}>
+        {list.map((p) => <ProductCard key={p.id} p={p} width={Math.min(cardWidth, 200)} />)}
+      </ScrollView>
+    </Box>
+  );
+  const blocks: Partial<Record<HomeSection, ReactNode>> = filtered ? {} : {
+    banners: banners.length ? <BannerCarousel key="banners" banners={banners} /> : <Hero key="banners" freeOver={settings?.free_shipping_over_pkr ?? null} />,
+    categories: cats.length > 0 ? <CategoryTiles key="categories" /> : null,
+    perks: <Perks key="perks" />,
+    deals: dealItems.length > 0 ? row('deals', tr("Today's deals", 'آج کی آفرز'), dealItems, () => router.setParams({ deals: '1' })) : null,
+    collections: <View key="collections" style={{ gap: 16 }}>
+      {(cols ?? []).filter((c) => c.show_on_home && (colItems[c.id]?.length ?? 0) > 0).map((c) =>
+        row(`col-${c.id}`, colName(c, lang), colItems[c.id].slice(0, 12), () => router.setParams({ ...clear, col: c.slug }), colDesc(c, lang)))}
+    </View>,
+    new: newItems.length > 0 ? row('new', tr('New arrivals', 'نئی آمد'), newItems, () => { setSort('new'); }) : null,
+  };
+  const before = filtered ? [] : sections.filter((x) => x !== 'all');
 
   return (
     <ShopScreen>
@@ -81,30 +166,18 @@ export default function ShopHome() {
         </View>
       )}
 
-      {!filtered && <Hero freeOver={settings?.free_shipping_over_pkr ?? null} />}
-      {!filtered && cats.length > 0 && <CategoryTiles />}
-      {!filtered && <Perks />}
-      {!filtered && dealItems.length > 0 && (
-        <Box>
-          <View style={st.secHead}>
-            <Text style={st.h2}>{tr("Today's deals", 'آج کی آفرز')}</Text>
-            <Pressable accessibilityRole="link" onPress={() => router.setParams({ deals: '1' })}><Text style={st.link}>{tr('See all deals', 'تمام آفرز دیکھیں')}</Text></Pressable>
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap }}>
-            {dealItems.map((p) => <ProductCard key={p.id} p={p} width={Math.min(cardWidth, 200)} />)}
-          </ScrollView>
-        </Box>
-      )}
+      {before.map((k) => blocks[k] ?? null)}
 
       <View style={{ gap: 12 }}>
         <View style={st.resultsHead}>
           <View style={{ flex: 1, minWidth: 200, gap: 2 }}>
             {filtered && (
-              <Pressable accessibilityRole="link" onPress={() => router.setParams({ q: undefined, cat: undefined, deals: undefined })}>
+              <Pressable accessibilityRole="link" onPress={() => router.setParams(clear)}>
                 <Text style={st.link}>‹ {tr('All products', 'تمام چیزیں')}</Text>
               </Pressable>
             )}
             <Text style={st.h1}>{title}</Text>
+            {col && colDesc(col, lang) ? <Text style={st.count}>{colDesc(col, lang)}</Text> : null}
             {items && <Text style={st.count}>{items.length}{more ? '+' : ''} {tr(items.length === 1 ? 'item' : 'items', 'چیزیں')}</Text>}
           </View>
           <View style={st.sorts}>
@@ -128,7 +201,7 @@ export default function ShopHome() {
               text={filtered ? tr('No products match. Try another word or category.', 'کوئی چیز نہیں ملی۔ کوئی اور لفظ یا زمرہ آزمائیں۔')
                 : tr('New products are coming soon. Please check back shortly.', 'نئی چیزیں جلد آ رہی ہیں۔ تھوڑی دیر بعد دوبارہ دیکھیں۔')}
               action={filtered ? <ShopButton kind="plain" title={tr('See all products', 'تمام چیزیں دیکھیں')}
-                onPress={() => router.setParams({ q: undefined, cat: undefined, deals: undefined })} /> : undefined} />
+                onPress={() => router.setParams(clear)} /> : undefined} />
           </Box>
         ) : (
           <>

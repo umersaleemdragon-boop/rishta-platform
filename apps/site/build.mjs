@@ -290,7 +290,7 @@ ${pages.map((p) => `  <url><loc>${SITE}${p.path}</loc><lastmod>${today}</lastmod
 `);
 writeFileSync(join(out, 'robots.txt'), `User-agent: *
 Allow: /
-${APP.filter((p) => !p.includes('*')).map((p) => `Disallow: ${p}`).join('\n')}
+${APP.filter((p) => !p.includes('*') && p !== '/shop').map((p) => `Disallow: ${p}`).join('\n')}
 Disallow: /admin/
 Disallow: /member/
 Disallow: /chat/
@@ -300,8 +300,17 @@ Disallow: /bureau/
 Disallow: /bureau-profile/
 Disallow: /join/
 Disallow: /b/
+Disallow: /shop/cart
+Disallow: /shop/checkout
+Disallow: /shop/track
+Disallow: /shop/order/
+Disallow: /shop/orders
+Disallow: /shop-admin/
+Allow: /shop
+Allow: /shop/p/
 
 Sitemap: ${SITE}/sitemap.xml
+Sitemap: ${SITE}/shop-sitemap.xml
 `);
 mkdirSync(out, { recursive: true });
 console.log(`site: ${pages.length} pages written to ${out}`);

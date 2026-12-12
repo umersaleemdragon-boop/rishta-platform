@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { KV, PageTitle, Panel, QueueItem, Split } from '../../../components/admin';
 import { EmptyState } from '../../../components/kit';
-import { a, Chip, Chips, H2, Muted, Stat, Stats } from '../../../components/shopAdminUi';
+import { a, Check, Chip, Chips, H2, Muted, Stat, Stats } from '../../../components/shopAdminUi';
 import { Banner, Button, Field, Row } from '../../../components/ui';
 import { money } from '../../../lib/shop';
 import { adminShopError, SOURCE_EN, STATUS_EN, waLink } from '../../../lib/shopAdmin';
@@ -11,7 +11,7 @@ import { supabase } from '../../../lib/supabase';
 import { colors, space } from '../../../lib/theme';
 
 type CustRow = {
-  id: string; phone: string; name: string; city: string | null; tags: string[]; is_blocked: boolean; block_reason: string | null;
+  id: string; phone: string; name: string; city: string | null; tags: string[]; is_blocked: boolean; marketing_opt_in?: boolean; block_reason: string | null;
   notes: string | null; created_at: string; orders: number; delivered: number; returned: number; cancelled: number; open: number;
   spent_pkr: number; last_order_at: string | null;
 };
@@ -81,6 +81,7 @@ function CustomerPanel({ c, onSaved, onError }: { c: CustRow; onSaved: (t: strin
   const [newTag, setNewTag] = useState('');
   const [blocked, setBlocked] = useState(c.is_blocked);
   const [reason, setReason] = useState(c.block_reason ?? '');
+  const [optIn, setOptIn] = useState(!!c.marketing_opt_in);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     supabase.from('shop_orders').select('id,order_no,status,total_pkr,created_at,city,source').eq('customer_id', c.id)
@@ -98,7 +99,7 @@ function CustomerPanel({ c, onSaved, onError }: { c: CustRow; onSaved: (t: strin
     setBusy(true);
     const { error } = await supabase.from('shop_customers').update({
       name: name.trim(), notes: notes.trim() || null, tags, is_blocked: blocked, block_reason: blocked ? reason.trim() || null : null,
-      updated_at: new Date().toISOString(),
+      marketing_opt_in: optIn, updated_at: new Date().toISOString(),
     }).eq('id', c.id);
     setBusy(false);
     if (error) { onError(adminShopError(error.message)); return; }
@@ -144,6 +145,7 @@ function CustomerPanel({ c, onSaved, onError }: { c: CustRow; onSaved: (t: strin
         <View style={{ flex: 1 }}><Field label="New tag" value={newTag} onChangeText={setNewTag} /></View>
         <Button variant="secondary" title="Add tag" onPress={() => { const t = newTag.trim().slice(0, 30); if (t) { toggleTag(t); setNewTag(''); } }} />
       </Row>
+      <Check on={optIn} onPress={() => setOptIn(!optIn)} label="Agreed to get WhatsApp offers" testID="c-optin" />
       <View style={styles.block}>
         <Chips label="Website orders from this number">
           <Chip label="Allowed" on={!blocked} onPress={() => setBlocked(false)} />

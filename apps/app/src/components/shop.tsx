@@ -8,7 +8,7 @@ import { useAuth } from '../lib/auth';
 import { useI18n, useTr } from '../lib/i18n';
 
 import {
-  cartApi, cartCount, firstImage, hasOptions, money, PAYMENT_METHODS, percentOff, pname, shownPrice, STATUS_LABEL, useCart,
+  captureCampaign, cartApi, cartCount, firstImage, hasOptions, money, PAYMENT_METHODS, percentOff, pname, shownPrice, STATUS_LABEL, useCart,
   type OrderStatus, type PaymentMethod, type ShopCategory, type ShopProduct, type ShopSettings,
 } from '../lib/shop';
 import { supabase } from '../lib/supabase';
@@ -22,7 +22,7 @@ export const S = {
   page: '#EAEDED', card: '#FFFFFF', line: '#D5D9D9', soft: '#F7F8F8',
   text: '#0F1111', muted: '#565959', link: '#0A6A8F',
   yellow: '#FFCE3A', yellowEdge: '#F0B800', orange: '#FFA126', orangeEdge: '#E88A0C',
-  gold: '#F5B83D', deal: '#CC0C39', ok: '#067D62', warn: '#B12704',
+  gold: '#F5B83D', deal: '#CC0C39', ok: '#067D62', warn: '#B12704', star: '#DE7921',
 };
 // kept for the shop admin / older imports
 export const shopColors = { maroon: S.nav, gold: S.gold, rose: '#FFF6DB', soft: S.page };
@@ -74,10 +74,13 @@ export function useGrid() {
 }
 
 // Every shop page: fixed top bar (logo, search, orders, cart), category bar, page body, store footer.
+let campaignChecked = false;
 export function ShopScreen({ children, narrow }: { children: ReactNode; narrow?: boolean }) {
   const { pad } = useGrid();
   const scroll = useRef<ScrollViewInstance>(null);
   useStaffCheck();
+  // remember a campaign link (?utm_source=…) the visitor arrived with
+  useEffect(() => { if (!campaignChecked) { campaignChecked = true; captureCampaign(); } }, []);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: S.nav }} edges={['top']}>
       <ShopHeader />
@@ -318,6 +321,7 @@ export function ProductCard({ p, width }: { p: ShopProduct; width: number }) {
       </View>
       <View style={c.body}>
         <Text style={c.name} numberOfLines={2}>{pname(p, lang)}</Text>
+        {p.rating_count ? <Stars value={Number(p.rating_avg ?? 0)} count={p.rating_count} size={14} /> : null}
         <Price p={sp} inline />
         <Text style={c.ship} numberOfLines={1}>
           {free ? <Text style={{ fontWeight: '700', color: S.text }}>{tr('FREE delivery', 'مفت ڈیلیوری')}</Text>
@@ -400,6 +404,25 @@ export function QtyStepper({ qty, max, onChange }: { qty: number; max: number; o
       </Pressable>
     </View>
   );
+}
+
+// ★★★★☆ with the number of reviews; half stars round to the nearest half
+export function Stars({ value, count, size = 16, onPress }: { value: number; count?: number; size?: number; onPress?: () => void }) {
+  const tr = useTr();
+  const v = Math.round(Math.max(0, Math.min(5, value)) * 2) / 2;
+  const label = tr(`${value.toFixed(1)} out of 5 stars${count != null ? `, ${count} reviews` : ''}`,
+    `5 میں سے ${value.toFixed(1)} ستارے${count != null ? `، ${count} آراء` : ''}`);
+  const body = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityLabel={label} accessible>
+      <View style={{ flexDirection: 'row' }}>
+        {[1, 2, 3, 4, 5].map((i) => (
+          <Icon key={i} name={v >= i ? 'star' : v >= i - 0.5 ? 'star-half' : 'star-outline'} size={size} color={S.star} />
+        ))}
+      </View>
+      {count != null && <Text style={{ fontSize: size - 1, color: S.link }}>{count}</Text>}
+    </View>
+  );
+  return onPress ? <Pressable accessibilityRole="link" onPress={onPress} hitSlop={6}>{body}</Pressable> : body;
 }
 
 export function Loading() {

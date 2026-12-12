@@ -1,13 +1,13 @@
 import { Redirect, router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../../components/kit';
 import { Box, Loading, PaymentChoice, S, ShopButton, ShopScreen } from '../../components/shop';
 import { SumRow, useCartProducts } from '../../components/ShopCart';
 import { Banner, Field } from '../../components/ui';
 import { useI18n, useTr } from '../../lib/i18n';
 import {
-  cartApi, codeMessage, firstImage, money, pname, rememberOrder, saveCustomer, savedCustomer, shopError,
+  cartApi, codeMessage, currentCampaign, firstImage, money, pname, rememberOrder, saveCustomer, savedCustomer, shopError,
   type Customer, type OrderView, type PaymentMethod, type Quote,
 } from '../../lib/shop';
 import { supabase } from '../../lib/supabase';
@@ -26,6 +26,7 @@ export default function Checkout() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  const [optIn, setOptIn] = useState(false);
   const [codeText, setCodeText] = useState('');
   const [code, setCode] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -73,7 +74,7 @@ export default function Checkout() {
     const { data, error } = await supabase.rpc('shop_place_order', {
       p_items: items,
       p_customer: { name: c.name.trim(), phone: c.phone, phone_alt: c.phone_alt.trim() || null, city: c.city.trim(),
-                    address: c.address.trim(), note: c.note.trim() || null },
+                    address: c.address.trim(), note: c.note.trim() || null, opt_in: optIn, utm: currentCampaign() ?? undefined },
       p_payment: pay,
       ...(code ? { p_code: code } : {}),
     });
@@ -145,6 +146,12 @@ export default function Checkout() {
               placeholder={tr('House no., street, area, nearby landmark', 'مکان نمبر، گلی، علاقہ، قریبی نشانی')}
               error={tried ? errors.address : null} autoComplete="street-address" testID="co-address" />
             <Field label={tr('Note for us', 'ہمارے لیے نوٹ')} value={c.note} onChangeText={set('note')} maxLength={500} />
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: optIn }} onPress={() => setOptIn((x) => !x)}
+              style={st.opt} testID="co-optin">
+              <View style={[st.box, optIn && st.boxOn]}>{optIn && <Icon name="checkmark" size={15} color="#fff" />}</View>
+              <Text style={st.optText}>{tr('Send me new arrivals and offers on WhatsApp (you can ask us to stop any time)',
+                'نئی چیزوں اور آفرز کی اطلاع مجھے واٹس ایپ پر بھیجیں (آپ جب چاہیں بند کروا سکتے ہیں)')}</Text>
+            </Pressable>
           </Box>
           <Box>
             <Step n={2} title={tr('Payment method', 'ادائیگی کا طریقہ')} />
@@ -205,4 +212,8 @@ const st = StyleSheet.create({
   fine: { fontSize: 12.5, color: S.muted, textAlign: 'center' },
   link: { color: S.link, fontWeight: '700', fontSize: 14 },
   bad: { color: S.warn, fontSize: 13.5 },
+  opt: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 4 },
+  box: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: S.muted, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  boxOn: { backgroundColor: S.link, borderColor: S.link },
+  optText: { flex: 1, fontSize: 14, color: S.text, lineHeight: 20 },
 });

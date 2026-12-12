@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { EmptyState, Icon } from '../../../components/kit';
 import { Box, Loading, S, ShopButton, ShopScreen, webTitle } from '../../../components/shop';
 import { OrderDetails } from '../../../components/ShopOrder';
+import { OrderReviews } from '../../../components/ShopReviews';
 import { useTr } from '../../../lib/i18n';
 import { type OrderView } from '../../../lib/shop';
 import { supabase } from '../../../lib/supabase';
@@ -47,6 +48,7 @@ export default function OrderPage() {
         </View>
       )}
       <OrderDetails o={o} onChange={setO} />
+      <OrderReviews o={o} />
       <View style={{ alignItems: 'center' }}><ShopButton kind="plain" title={tr('Continue shopping', 'خریداری جاری رکھیں')} onPress={() => router.replace('/shop')} /></View>
     </ShopScreen>
   );

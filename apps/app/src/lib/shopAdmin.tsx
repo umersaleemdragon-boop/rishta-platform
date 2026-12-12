@@ -7,7 +7,7 @@ export type ShopRole = 'owner' | 'manager' | 'packer' | 'accountant';
 export const ShopRoleContext = createContext<ShopRole>('packer');
 export const useShopRole = () => useContext(ShopRoleContext);
 // extra rights: prices, discounts, reports, see_costs (owner has all; accountant has reports + see_costs)
-export type ShopPerm = 'prices' | 'discounts' | 'reports' | 'see_costs';
+export type ShopPerm = 'prices' | 'discounts' | 'reports' | 'see_costs' | 'storefront' | 'marketing';
 export const ShopPermsContext = createContext<ShopPerm[]>([]);
 export const useShopPerms = () => useContext(ShopPermsContext);
 export const PERMS: { code: ShopPerm; label: string; help: string }[] = [
@@ -15,6 +15,8 @@ export const PERMS: { code: ShopPerm; label: string; help: string }[] = [
   { code: 'discounts', label: 'Discount codes', help: 'Create and change discount codes.' },
   { code: 'reports', label: 'See reports', help: 'Sales and order reports with charts.' },
   { code: 'see_costs', label: 'See buying costs and profit', help: 'Adds cost of goods and profit to the reports.' },
+  { code: 'storefront', label: 'Edit storefront', help: 'Banners, collections, the home page order and Google search text.' },
+  { code: 'marketing', label: 'Marketing', help: 'Campaign results, customer phone lists and back-in-stock requests.' },
 ];
 
 export const SHOP_NAV: (NavItem & { perm?: ShopPerm })[] = [
@@ -27,6 +29,10 @@ export const SHOP_NAV: (NavItem & { perm?: ShopPerm })[] = [
   { href: '/shop-admin/products', label: 'Products', icon: 'pricetags-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/stock', label: 'Stock', icon: 'cube-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/purchases', label: 'Purchases', icon: 'cart-outline', roles: ['owner'] },
+  { href: '/shop-admin/storefront', label: 'Storefront', icon: 'storefront-outline', roles: ['owner', 'manager'], perm: 'storefront' },
+  { href: '/shop-admin/collections', label: 'Collections', icon: 'albums-outline', roles: ['owner', 'manager'], perm: 'storefront' },
+  { href: '/shop-admin/reviews', label: 'Reviews', icon: 'star-outline', roles: ['owner', 'manager'] },
+  { href: '/shop-admin/marketing', label: 'Marketing', icon: 'megaphone-outline', roles: ['owner', 'manager'], perm: 'marketing' },
   { href: '/shop-admin/discounts', label: 'Discounts & sales', icon: 'pricetag-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/delivery', label: 'Delivery charges', icon: 'car-outline', roles: ['owner'] },
   { href: '/shop-admin/accounts', label: 'Accounts', icon: 'stats-chart-outline', roles: ['owner', 'accountant'] },

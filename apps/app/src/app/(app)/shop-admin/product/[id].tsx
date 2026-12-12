@@ -6,7 +6,7 @@ import { KV, PageTitle, Panel } from '../../../../components/admin';
 import { Chip, Chips } from '../../../../components/shopAdminUi';
 import { Banner, Button, Field } from '../../../../components/ui';
 import { imageUrl, money, PRODUCT_COLUMNS, slugify, variantLabel, type ShopCategory, type ShopImage, type ShopProduct, type ShopVariant } from '../../../../lib/shop';
-import { adminShopError, dayEndExclusive, dayStart, isDate, toDay, useShopRole } from '../../../../lib/shopAdmin';
+import { adminShopError, dayEndExclusive, dayStart, isDate, toDay, useShopPerms, useShopRole } from '../../../../lib/shopAdmin';
 import { supabase } from '../../../../lib/supabase';
 import { colors, radius, space } from '../../../../lib/theme';
 import { pickImage, prepareImage } from '../../../../lib/upload';
@@ -26,6 +26,7 @@ export default function ProductEditor() {
   const isNew = id === 'new';
   const role = useShopRole();
   const owner = role === 'owner';
+  const canPrice = useShopPerms().includes('prices');
   const [p, setP] = useState<ShopProduct | null>(null);
   const [f, setF] = useState<Form>(empty);
   const [slugTouched, setSlugTouched] = useState(false);
@@ -119,6 +120,7 @@ export default function ProductEditor() {
           <View style={styles.col}><Field label="Selling price (Rs)" required value={f.price} onChangeText={(v) => set('price')(num(v))} keyboardType="number-pad" testID="p-price" /></View>
           <View style={styles.col}><Field label="“Was” price (Rs)" help="Shows a discount when higher" value={f.compare} onChangeText={(v) => set('compare')(num(v))} keyboardType="number-pad" /></View>
         </View>
+        {!isNew && !canPrice && <Text style={styles.muted}>Only the owner (or a manager the owner allows) can change prices and sales. Other changes save as normal.</Text>}
         <View style={styles.two}>
           <View style={styles.col}><Field label="Product code (SKU)" value={f.sku} onChangeText={set('sku')} autoCapitalize="characters" /></View>
           <View style={styles.col}><Field label="Most per order" value={f.max} onChangeText={(v) => set('max')(num(v))} keyboardType="number-pad" /></View>

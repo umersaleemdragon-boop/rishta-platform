@@ -2,13 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PageTitle, Panel } from '../../../components/admin';
 import { Banner, Button, Field } from '../../../components/ui';
+import { Check } from '../../../components/shopAdminUi';
+import { adminShopError, PERMS, type ShopPerm } from '../../../lib/shopAdmin';
 import { supabase } from '../../../lib/supabase';
 import { colors, radius, space } from '../../../lib/theme';
 
-type Member = { user_id: string; role: string; display_name: string; email: string | null; is_active: boolean };
+type Member = { user_id: string; role: string; display_name: string; email: string | null; is_active: boolean; perms: ShopPerm[] };
 const ROLES = [
-  { code: 'manager', label: 'Manager', help: 'Products, photos, prices, stock counts and orders. Cannot see buying costs or accounts.' },
+  { code: 'manager', label: 'Manager', help: 'Products, photos, stock counts and orders. You choose below if they may change prices, make discount codes or see reports.' },
   { code: 'packer', label: 'Packer', help: 'Orders only: pack, hand to courier, add tracking numbers.' },
+  { code: 'accountant', label: 'Accountant', help: 'Accounts, cash book, expenses and reports with costs and profit. Cannot change products or orders.' },
   { code: 'owner', label: 'Owner', help: 'Everything, including costs, profit, accounts and the team.' },
 ];
 
@@ -30,10 +33,18 @@ export default function ShopTeam() {
     setBusy(true); setMsg(null);
     const { error } = await supabase.rpc('shop_set_staff', { p_email: e.trim(), p_role: r });
     setBusy(false);
-    if (error) { setMsg({ kind: 'error', text: error.hint || error.message }); return; }
+    if (error) { setMsg({ kind: 'error', text: error.hint && !/^[a-z_]+$/.test(error.hint) ? error.hint : adminShopError(error.message, error.hint) }); return; }
     setEmail('');
     setMsg({ kind: 'success', text: r ? `${e} is now ${r}.` : `${e} removed from the shop team.` });
     load();
+  }
+
+  async function togglePerm(m: Member, p: ShopPerm) {
+    const next = m.perms.includes(p) ? m.perms.filter((x) => x !== p) : [...m.perms, p];
+    setList((l) => l.map((x) => (x.user_id === m.user_id ? { ...x, perms: next } : x)));
+    const { error } = await supabase.rpc('shop_set_staff_perms', { p_user: m.user_id, p_perms: next });
+    if (error) { setMsg({ kind: 'error', text: adminShopError(error.message, error.hint) }); load(); }
+    else setMsg({ kind: 'success', text: `Saved rights for ${m.display_name}.` });
   }
 
   return (
@@ -53,12 +64,25 @@ export default function ShopTeam() {
       <Panel>
         <Text style={styles.h2}>Team</Text>
         {list.length === 0 ? <Text style={styles.muted}>No helpers yet.</Text> : list.map((m) => (
-          <View key={m.user_id} style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '700', color: colors.text }}>{m.display_name}</Text>
-              <Text style={styles.muted}>{m.email} · {m.role}</Text>
+          <View key={m.user_id} style={styles.member}>
+            <View style={styles.row2}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: '700', color: colors.text }}>{m.display_name}</Text>
+                <Text style={styles.muted}>{m.email} · {m.role}</Text>
+              </View>
+              {m.email && <Text style={{ color: colors.danger, fontWeight: '600' }} onPress={() => setStaff(m.email!, null)}>Remove</Text>}
             </View>
-            {m.email && <Text style={{ color: colors.danger, fontWeight: '600' }} onPress={() => setStaff(m.email!, null)}>Remove</Text>}
+            {m.role === 'manager' && (
+              <View style={{ gap: 6 }}>
+                <Text style={[styles.muted, { fontWeight: '700' }]}>What this manager may also do</Text>
+                {PERMS.map((p) => (
+                  <View key={p.code} style={{ gap: 0 }}>
+                    <Check on={m.perms.includes(p.code)} onPress={() => togglePerm(m, p.code)} label={p.label} testID={`perm-${m.user_id}-${p.code}`} />
+                    <Text style={[styles.muted, { marginLeft: 30 }]}>{p.help}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
         ))}
       </Panel>
@@ -72,5 +96,6 @@ const styles = StyleSheet.create({
   role: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: space(3), gap: 2 },
   roleOn: { borderColor: colors.primary, backgroundColor: '#E8EEF5' },
   roleTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(2), borderTopWidth: 1, borderTopColor: colors.border },
+  member: { gap: space(2), paddingVertical: space(3), borderTopWidth: 1, borderTopColor: colors.border },
+  row2: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
 });

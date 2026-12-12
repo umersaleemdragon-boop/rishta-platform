@@ -3,12 +3,23 @@ import { type NavItem } from '../components/admin';
 import { money } from './shop';
 
 // Shop admin (English, like the rishta staff panel). Every action is also checked by the database.
-export type ShopRole = 'owner' | 'manager' | 'packer';
+export type ShopRole = 'owner' | 'manager' | 'packer' | 'accountant';
 export const ShopRoleContext = createContext<ShopRole>('packer');
 export const useShopRole = () => useContext(ShopRoleContext);
+// extra rights: prices, discounts, reports, see_costs (owner has all; accountant has reports + see_costs)
+export type ShopPerm = 'prices' | 'discounts' | 'reports' | 'see_costs';
+export const ShopPermsContext = createContext<ShopPerm[]>([]);
+export const useShopPerms = () => useContext(ShopPermsContext);
+export const PERMS: { code: ShopPerm; label: string; help: string }[] = [
+  { code: 'prices', label: 'Change prices', help: 'Prices, old prices and timed sales.' },
+  { code: 'discounts', label: 'Discount codes', help: 'Create and change discount codes.' },
+  { code: 'reports', label: 'See reports', help: 'Sales and order reports with charts.' },
+  { code: 'see_costs', label: 'See buying costs and profit', help: 'Adds cost of goods and profit to the reports.' },
+];
 
-export const SHOP_NAV: NavItem[] = [
-  { href: '/shop-admin', label: 'Dashboard', icon: 'grid-outline', roles: ['owner', 'manager', 'packer'] },
+export const SHOP_NAV: (NavItem & { perm?: ShopPerm })[] = [
+  { href: '/shop-admin', label: 'Dashboard', icon: 'grid-outline', roles: ['owner', 'manager', 'packer', 'accountant'] },
+  { href: '/shop-admin/reports', label: 'Reports', icon: 'bar-chart-outline', roles: ['owner', 'manager', 'accountant'], perm: 'reports' },
   { href: '/shop-admin/orders', label: 'Orders', icon: 'receipt-outline', roles: ['owner', 'manager', 'packer'] },
   { href: '/shop-admin/customers', label: 'Customers', icon: 'people-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/returns', label: 'Returns', icon: 'return-down-back-outline', roles: ['owner', 'manager'] },
@@ -18,7 +29,8 @@ export const SHOP_NAV: NavItem[] = [
   { href: '/shop-admin/purchases', label: 'Purchases', icon: 'cart-outline', roles: ['owner'] },
   { href: '/shop-admin/discounts', label: 'Discounts & sales', icon: 'pricetag-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/delivery', label: 'Delivery charges', icon: 'car-outline', roles: ['owner'] },
-  { href: '/shop-admin/accounts', label: 'Accounts', icon: 'stats-chart-outline', roles: ['owner'] },
+  { href: '/shop-admin/accounts', label: 'Accounts', icon: 'stats-chart-outline', roles: ['owner', 'accountant'] },
+  { href: '/shop-admin/activity', label: 'Activity log', icon: 'time-outline', roles: ['owner'] },
   { href: '/shop-admin/settings', label: 'Shop settings', icon: 'settings-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/team', label: 'Shop team', icon: 'people-circle-outline', roles: ['owner'] },
 ];
@@ -154,6 +166,7 @@ export const adminShopError = (m?: string, hint?: string | null) => {
   const s = `${m ?? ''} ${hint ?? ''}`;
   const h = hint && !/^[a-z_]+$/.test(hint) ? hint : '';
   const named = (t: string) => (h ? `${t} (${h})` : t);
+  if (s.includes('not_authorized') && /\bprices\b/.test(s)) return 'You are not allowed to change prices. Ask the owner.';
   if (s.includes('not_authorized')) return 'You do not have permission for this.';
   if (s.includes('option_has_stock')) return 'This option still has stock. Set its stock to 0 first, or hide it.';
   if (s.includes('invalid_state')) return 'This order has moved on already. Refresh the page.';

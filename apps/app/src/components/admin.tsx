@@ -48,8 +48,10 @@ export function AdminShell({ role, children, nav: navItems = NAV, root = '/admin
           <View style={styles.sidebar}>
             <Text style={styles.brand}>Zaujyn</Text>
             <Text style={styles.brandSub}>{label} · {role.replace('_', ' ')}</Text>
-            <View style={{ gap: 2, marginTop: space(4) }}>{nav}</View>
-            <Pressable onPress={() => router.replace(back as never)} style={[styles.side, { marginTop: 'auto' }]} accessibilityRole="link">
+            {/* the menu scrolls on its own when it is taller than the window (mouse wheel, touchpad, scrollbar) */}
+            <ScrollView style={{ flex: 1, marginTop: space(4), marginHorizontal: -space(2) }} contentContainerStyle={{ gap: 2, paddingHorizontal: space(2), paddingBottom: space(2) }}
+              showsVerticalScrollIndicator testID="admin-sidebar-scroll">{nav}</ScrollView>
+            <Pressable onPress={() => router.replace(back as never)} style={[styles.side, { marginTop: space(2) }]} accessibilityRole="link">
               <Icon name="arrow-back" size={18} color="#C9D3E0" /><Text style={styles.sideText}>{back === '/shop' ? 'View shop' : 'Back to app'}</Text>
             </Pressable>
           </View>

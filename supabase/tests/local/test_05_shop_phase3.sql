@@ -53,7 +53,7 @@ do $$ declare v_a uuid; a jsonb; begin
   perform public.shop_set_staff('manager3@example.com', 'manager', 'Manager');
   perform public.shop_set_staff('accounts3@example.com', 'accountant', 'Accountant');
   perform public.shop_set_staff('packer3@example.com', 'packer', 'Packer');
-  assert (select perms from public.shop_admin_staff() where user_id = t.id('manager')) = array['prices', 'discounts'], 'manager default rights';
+  assert (select perms from public.shop_admin_staff() where user_id = t.id('manager')) = array['prices', 'discounts', 'storefront'], 'manager default rights';
   assert (select perms from public.shop_admin_staff() where user_id = t.id('accountant')) = '{}', 'accountant has no extra rights';
   perform t.throws(format($q$ select public.shop_set_staff_perms(%L, array['reports']) $q$, t.id('accountant')), 'not_found');
   perform t.throws(format($q$ select public.shop_set_staff_perms(%L, array['fly']) $q$, t.id('manager')), 'invalid_input');
@@ -62,7 +62,7 @@ do $$ declare v_a uuid; a jsonb; begin
   perform public.shop_stock_in(v_a, 10, 800);
   insert into t.ids (name, id) values ('vase', v_a);
   a := public.shop_my_access();
-  assert a ->> 'role' = 'owner' and jsonb_array_length(a -> 'perms') = 4, 'owner has every right';
+  assert a ->> 'role' = 'owner' and jsonb_array_length(a -> 'perms') = 6, 'owner has every right';
   perform t.login(t.id('accountant'));
   a := public.shop_my_access();
   assert a ->> 'role' = 'accountant' and a -> 'perms' = '["reports", "see_costs"]'::jsonb, 'accountant rights: ' || a::text;

@@ -21,7 +21,6 @@ export const NAV: NavItem[] = [
   { href: '/admin/bureaus', label: 'Bureaus', icon: 'business-outline', roles: ['super_admin'] },
   { href: '/admin/team', label: 'Team', icon: 'people-circle-outline', roles: ['super_admin'] },
   { href: '/admin/settings', label: 'Settings', icon: 'settings-outline', roles: ['super_admin'] },
-  { href: '/shop-admin', label: 'Shop admin', icon: 'storefront-outline', roles: ['super_admin'] },
 ];
 
 export function AdminShell({ role, children, nav: navItems = NAV, root = '/admin', label = 'Staff panel', back = '/me' }: {

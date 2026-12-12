@@ -1019,7 +1019,7 @@ begin
                           where status in ('shipped', 'delivered') and payment_method = 'cod' and payment_status = 'unpaid') end,
     'products_listed', (select count(*) from public.shop_products where is_listed),
     'low_stock', (select coalesce(jsonb_agg(x order by x.stock), '[]'::jsonb) from (
-                    select p.id, p.name_en || coalesce(' (' || concat_ws(' / ', v.option1, v.option2) || ')', '') as name,
+                    select p.id, p.name_en || coalesce(' (' || nullif(concat_ws(' / ', v.option1, v.option2), '') || ')', '') as name,
                            coalesce(v.stock, p.stock) as stock
                       from public.shop_products p
                       left join public.shop_variants v on v.product_id = p.id and v.is_active

@@ -1148,6 +1148,22 @@ do $$ declare v_owner uuid; v_mine uuid; begin
   perform public.admin_mark_bureau_verified(v_mine);
   perform test.logout();
   assert (select verification_level from public.profiles where id = v_mine) = 'bureau', 'other verifier approved it';
+  -- the dashboard leaves out what the bureau-owner verifier can't act on
+  update public.profiles set status = 'pending_review' where id = v_mine;
+  perform test.login(v_owner);
+  assert (public.admin_dashboard_stats() ->> 'profiles_pending_review')::int
+       = (select count(*) from public.profiles where status = 'pending_review' and id <> v_mine), 'own item not counted';
+  -- a super admin who runs a bureau is trusted with their own bureau's profiles
+  perform test.logout();
+  update public.staff_members set role = 'super_admin' where user_id = v_owner;
+  perform test.login(v_owner);
+  assert (select count(*) from public.staff_own_profile_ids()) = 0, 'super admin has nothing hidden';
+  assert (public.admin_dashboard_stats() ->> 'profiles_pending_review')::int
+       = (select count(*) from public.profiles where status = 'pending_review'), 'super admin sees full count';
+  perform public.admin_review_profile(v_mine, true);
+  perform public.admin_set_profile_status(v_mine, 'suspended');
+  perform test.logout();
+  assert (select status from public.profiles where id = v_mine) = 'suspended', 'super admin acted on own bureau profile';
 end $$;
 
 \echo '>>> all core flow tests passed'

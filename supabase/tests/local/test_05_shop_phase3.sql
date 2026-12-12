@@ -1,6 +1,8 @@
 -- Shop phase 3: accountant role and manager rights, reports, cash book, activity log.
 \set ON_ERROR_STOP 1
 begin;
+-- the shop counts days in Pakistan time; so do these tests (current_date follows this setting)
+set local timezone to 'Asia/Karachi';
 
 create schema t;
 grant usage on schema t to anon, authenticated;

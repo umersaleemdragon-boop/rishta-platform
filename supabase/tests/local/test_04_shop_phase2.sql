@@ -1,6 +1,8 @@
 -- Shop phase 2: timed sales, discount codes, delivery zones, suppliers & purchase orders, stock tools.
 \set ON_ERROR_STOP 1
 begin;
+-- the shop counts days in Pakistan time; so do these tests (current_date follows this setting)
+set local timezone to 'Asia/Karachi';
 
 create schema t;
 grant usage on schema t to anon, authenticated;

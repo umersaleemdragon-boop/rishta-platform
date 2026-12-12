@@ -13,6 +13,7 @@ export const NAV: NavItem[] = [
   { href: '/admin/approvals', label: 'Approvals', icon: 'checkmark-done-outline', roles: ['super_admin', 'verifier'] },
   { href: '/admin/verifications', label: 'Verifications', icon: 'card-outline', roles: ['super_admin', 'verifier'] },
   { href: '/admin/photos', label: 'Photo checks', icon: 'images-outline', roles: ['super_admin', 'verifier'] },
+  { href: '/admin/photo-library', label: 'Photo library', icon: 'albums-outline', roles: ['super_admin', 'verifier', 'matchmaker'] },
   { href: '/admin/phones', label: 'Phone checks', icon: 'logo-whatsapp', roles: ['super_admin', 'verifier'] },
   { href: '/admin/payments', label: 'Payments', icon: 'cash-outline', roles: ['super_admin', 'accountant'] },
   { href: '/admin/accounts', label: 'Payment accounts', icon: 'wallet-outline', roles: ['super_admin', 'accountant'] },

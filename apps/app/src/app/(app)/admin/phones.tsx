@@ -1,5 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
+import { DoneList, WaitingDone } from '../../../components/adminDone';
 import { StyleSheet, Text, View } from 'react-native';
 import { adminError, OwnHiddenNote, ownProfileIds, PageTitle, Panel } from '../../../components/admin';
 import { EmptyState } from '../../../components/kit';
@@ -15,7 +17,7 @@ type Req = {
 
 // Members send "Code: 123456" to the bureau WhatsApp. Staff type the code they
 // received, check the sender's number ends with the same 4 digits, and confirm.
-export default function PhoneChecks() {
+function PhoneChecks({ tabs }: { tabs: ReactNode }) {
   const [rows, setRows] = useState<Req[]>([]);
   const [hidden, setHidden] = useState(0);
   const [code, setCode] = useState('');
@@ -52,6 +54,7 @@ export default function PhoneChecks() {
     <>
       <PageTitle title="Phone checks"
         sub="Type the code from the WhatsApp message. Verify only if the code matches AND the sender's number ends with the same 4 digits." />
+      {tabs}
       <OwnHiddenNote count={hidden} />
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
       <Panel>
@@ -97,3 +100,17 @@ const styles = StyleSheet.create({
   sub: { fontSize: 13.5, color: colors.muted },
   phone: { fontWeight: '700', color: colors.text },
 });
+
+// Waiting list, or what was decided recently (with Undo).
+export default function Page() {
+  const [tab, setTab] = useState<'waiting' | 'done'>('waiting');
+  const tabs = <WaitingDone value={tab} onChange={setTab} />;
+  if (tab === 'waiting') return <PhoneChecks tabs={tabs} />;
+  return (
+    <>
+      <PageTitle title="Phone checks" sub="Decided recently, newest first. Undo puts an item back in the waiting list." />
+      {tabs}
+      <DoneList kind="phones" />
+    </>
+  );
+}

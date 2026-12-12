@@ -1,5 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
+import { DoneList, WaitingDone } from '../../../components/adminDone';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { adminError, OwnHiddenNote, ownProfileIds, PageTitle } from '../../../components/admin';
 import { EmptyState } from '../../../components/kit';
@@ -11,7 +13,7 @@ import { colors, radius, space } from '../../../lib/theme';
 type P = { id: string; profile_id: string; storage_path: string; created_at: string; profiles: { first_name: string; public_code: string; gender: string } | null; url?: string; thumb?: string };
 
 // Every member photo is checked here before anyone else can ever see it.
-export default function PhotoQueue() {
+function PhotoQueue({ tabs }: { tabs: ReactNode }) {
   const [rows, setRows] = useState<P[]>([]);
   const [hidden, setHidden] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
@@ -51,6 +53,7 @@ export default function PhotoQueue() {
   return (
     <>
       <PageTitle title="Photo checks" sub="Approve only real, decent photos of the candidate — no group photos, no other people, no contact details" />
+      {tabs}
       <OwnHiddenNote count={hidden} />
       {msg && <Banner kind="error">{msg}</Banner>}
       {rows.length === 0 ? <EmptyState icon="images-outline" text="No photos waiting." /> : (
@@ -92,3 +95,17 @@ const styles = StyleSheet.create({
   thumbLabel: { fontSize: 10, color: colors.muted },
   name: { fontSize: 14.5, fontWeight: '700', color: colors.primary, textDecorationLine: 'underline' },
 });
+
+// Waiting list, or what was decided recently (with Undo).
+export default function Page() {
+  const [tab, setTab] = useState<'waiting' | 'done'>('waiting');
+  const tabs = <WaitingDone value={tab} onChange={setTab} />;
+  if (tab === 'waiting') return <PhotoQueue tabs={tabs} />;
+  return (
+    <>
+      <PageTitle title="Photo checks" sub="Decided recently, newest first. Undo puts an item back in the waiting list." />
+      {tabs}
+      <DoneList kind="photos" />
+    </>
+  );
+}

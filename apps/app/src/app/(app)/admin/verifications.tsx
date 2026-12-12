@@ -1,5 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { DoneList, WaitingDone } from '../../../components/adminDone';
 import { Image, Text, View } from 'react-native';
 import { adminError, KV, OwnHiddenNote, ownProfileIds, PageTitle, Panel, QueueItem, Split } from '../../../components/admin';
 import { EmptyState } from '../../../components/kit';
@@ -13,7 +15,7 @@ type Req = {
   created_at: string; profiles: { first_name: string; public_code: string; date_of_birth: string; gender: string } | null;
 };
 
-export default function Verifications() {
+function Verifications({ tabs }: { tabs: ReactNode }) {
   const [rows, setRows] = useState<Req[]>([]);
   const [hidden, setHidden] = useState(0);
   const [sel, setSel] = useState<Req | null>(null);
@@ -59,6 +61,7 @@ export default function Verifications() {
   return (
     <>
       <PageTitle title="Verification checks" sub="CNIC: compare the CNIC with the selfie and the profile (only a scrambled CNIC number is stored). Interview: call the number, interview the person, then mark it done." />
+      {tabs}
       <OwnHiddenNote count={hidden} />
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
       {rows.length === 0 ? <EmptyState icon="card-outline" text="No verification checks waiting." /> : (
@@ -104,6 +107,20 @@ export default function Verifications() {
           )}
         />
       )}
+    </>
+  );
+}
+
+// Waiting list, or what was decided recently (with Undo).
+export default function Page() {
+  const [tab, setTab] = useState<'waiting' | 'done'>('waiting');
+  const tabs = <WaitingDone value={tab} onChange={setTab} />;
+  if (tab === 'waiting') return <Verifications tabs={tabs} />;
+  return (
+    <>
+      <PageTitle title="Verification checks" sub="Decided recently, newest first. Undo puts an item back in the waiting list." />
+      {tabs}
+      <DoneList kind="verifications" />
     </>
   );
 }

@@ -172,7 +172,15 @@ begin
 
   -- ---------------------------------------------------------------- member page
   ov := public.admin_member_overview(t.id('zara'));
-  if ov -> 'account' ->> 'email' <> 'zara@example.com' or ov -> 'account' ->> 'last_sign_in_at' is null
+  if ov -> 'account' ->> 'email' is not null then raise exception 'only the owner sees login details straight away'; end if;
+  if not exists (select 1 from jsonb_array_elements(ov -> 'history') e where e ->> 'action' = 'private_edited' and e -> 'details' ? 'hidden') then
+    raise exception 'private edits must be hidden from non-owner staff';
+  end if;
+  perform t.login(t.id('boss'));
+  if public.admin_member_overview(t.id('zara')) -> 'account' ->> 'email' <> 'zara@example.com' then raise exception 'owner must see the login email'; end if;
+  ov := public.admin_member_overview(t.id('zara'));
+  perform t.login(t.id('checker'));
+  if ov -> 'account' ->> 'last_sign_in_at' is null
      or (ov -> 'account' ->> 'blocked')::boolean then
     raise exception 'account section wrong: %', ov -> 'account';
   end if;

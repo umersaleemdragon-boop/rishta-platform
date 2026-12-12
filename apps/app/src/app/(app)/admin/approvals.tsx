@@ -1,5 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { DoneList, WaitingDone } from '../../../components/adminDone';
 import { Platform, Text } from 'react-native';
 import { adminError, ageFromDob, OwnHiddenNote, ownProfileIds, PageTitle, Panel, QueueItem, Split } from '../../../components/admin';
 import { AdminProfileCard } from '../../../components/AdminProfile';
@@ -9,7 +11,7 @@ import type { Profile } from '../../../lib/profile';
 import { supabase } from '../../../lib/supabase';
 import { colors } from '../../../lib/theme';
 
-export default function Approvals() {
+function Approvals({ tabs }: { tabs: ReactNode }) {
   const [queue, setQueue] = useState<Profile[]>([]);
   const [hidden, setHidden] = useState(0);
   const [sel, setSel] = useState(0);
@@ -70,6 +72,7 @@ export default function Approvals() {
   return (
     <>
       <PageTitle title="Profile approvals" sub="New and edited profiles · shortcuts on a computer: ↑ ↓ move · A approve · S send back" />
+      {tabs}
       <OwnHiddenNote count={hidden} />
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
       {queue.length === 0 ? <EmptyState icon="checkmark-done-circle-outline" text="All caught up — no profiles waiting." /> : (
@@ -95,6 +98,20 @@ export default function Approvals() {
           )}
         />
       )}
+    </>
+  );
+}
+
+// Waiting list, or what was decided recently (with Undo).
+export default function Page() {
+  const [tab, setTab] = useState<'waiting' | 'done'>('waiting');
+  const tabs = <WaitingDone value={tab} onChange={setTab} />;
+  if (tab === 'waiting') return <Approvals tabs={tabs} />;
+  return (
+    <>
+      <PageTitle title="Profile approvals" sub="Decided recently, newest first. Undo puts an item back in the waiting list." />
+      {tabs}
+      <DoneList kind="profiles" />
     </>
   );
 }

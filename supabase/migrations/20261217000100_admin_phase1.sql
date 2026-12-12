@@ -167,7 +167,8 @@ language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   p public.profiles;
   v_super boolean := private.is_super_admin();
-  v_contact boolean := private.has_staff_role(array['verifier', 'matchmaker']::public.staff_role[]);
+  -- login email / phone and private details: owner only (other staff use "Reveal", which is logged)
+  v_contact boolean := private.is_super_admin();
   v_money boolean := private.has_staff_role(array['accountant']::public.staff_role[]);
   v_docs boolean := private.has_staff_role(array['verifier']::public.staff_role[]);
   v_user public.app_users;
@@ -222,7 +223,7 @@ begin
     'verifications', coalesce((select jsonb_agg(jsonb_build_object('id', v.id, 'level', v.level, 'status', v.status,
                                   'created_at', v.created_at, 'reviewed_at', v.reviewed_at, 'reviewed_by', private.staff_name(v.reviewed_by),
                                   'note', v.reviewer_note, 'mode', v.interview_mode, 'request_note', v.request_note,
-                                  'contact_phone', case when v_contact then v.contact_phone end,
+                                  'contact_phone', case when v_docs then v.contact_phone end,
                                   'submitted_by', private.staff_name(v.submitted_by),
                                   'cnic_front_path', case when v_docs then v.cnic_front_path end,
                                   'cnic_back_path', case when v_docs then v.cnic_back_path end,
@@ -230,7 +231,7 @@ begin
                                 from public.verification_requests v where v.profile_id = p_profile), '[]'),
     'phone_checks', coalesce((select jsonb_agg(jsonb_build_object('id', v.id, 'status', v.status, 'created_at', v.created_at,
                                  'decided_at', v.decided_at, 'decided_by', private.staff_name(v.decided_by), 'note', v.note,
-                                 'phone', case when v_contact then v.phone_digits end) order by v.created_at desc)
+                                 'phone', case when v_docs then v.phone_digits end) order by v.created_at desc)
                                from public.phone_verifications v where v.profile_id = p_profile), '[]'),
     'payments', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'plan', x.plan_id, 'amount', x.amount_pkr,
                              'method', x.method, 'ref', x.transaction_ref, 'status', x.status, 'created_at', x.created_at,

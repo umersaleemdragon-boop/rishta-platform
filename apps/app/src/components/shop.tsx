@@ -8,7 +8,7 @@ import { useAuth } from '../lib/auth';
 import { useI18n, useTr } from '../lib/i18n';
 
 import {
-  cartApi, cartCount, firstImage, money, PAYMENT_METHODS, percentOff, pname, STATUS_LABEL, useCart,
+  cartApi, cartCount, firstImage, hasOptions, money, PAYMENT_METHODS, percentOff, pname, STATUS_LABEL, useCart,
   type OrderStatus, type PaymentMethod, type ShopCategory, type ShopProduct, type ShopSettings,
 } from '../lib/shop';
 import { supabase } from '../lib/supabase';
@@ -325,10 +325,16 @@ export function ProductCard({ p, width }: { p: ShopProduct; width: number }) {
         {p.stock <= 0 ? <Text style={[c.stock, { color: S.muted }]}>{tr('Out of stock', 'ختم ہو گیا')}</Text>
           : p.stock <= low ? <Text style={[c.stock, { color: S.warn }]}>{tr(`Only ${p.stock} left`, `صرف ${p.stock} باقی`)}</Text> : null}
         <View style={{ marginTop: 'auto', paddingTop: 6 }}>
-          <ShopButton small kind="cart" testID={`quick-add-${p.slug}`} disabled={max <= 0}
-            icon={added ? 'checkmark' : undefined}
-            title={max <= 0 ? tr('Out of stock', 'ختم') : added ? tr('Added', 'ڈال دیا') : tr('Add to cart', 'ٹوکری میں ڈالیں')}
-            onPress={() => { cartApi.add(p.id, 1, max); setAdded(true); }} />
+          {hasOptions(p) ? (
+            <ShopButton small kind="cart" testID={`quick-add-${p.slug}`} disabled={max <= 0}
+              title={max <= 0 ? tr('Out of stock', 'ختم') : tr('Choose options', 'انتخاب کریں')}
+              onPress={() => router.push(`/shop/p/${p.slug}`)} />
+          ) : (
+            <ShopButton small kind="cart" testID={`quick-add-${p.slug}`} disabled={max <= 0}
+              icon={added ? 'checkmark' : undefined}
+              title={max <= 0 ? tr('Out of stock', 'ختم') : added ? tr('Added', 'ڈال دیا') : tr('Add to cart', 'ٹوکری میں ڈالیں')}
+              onPress={() => { cartApi.add(p.id, 1, max); setAdded(true); }} />
+          )}
         </View>
       </View>
     </Pressable>

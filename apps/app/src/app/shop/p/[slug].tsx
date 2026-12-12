@@ -4,7 +4,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, Vi
 import { EmptyState, Icon } from '../../../components/kit';
 import { Box, catName, Loading, Price, QtyStepper, S, ShopButton, ShopScreen, useShopMeta, webTitle } from '../../../components/shop';
 import { useI18n, useTr } from '../../../lib/i18n';
-import { cartApi, imageUrl, money, pdesc, pname, PRODUCT_COLUMNS, type ShopProduct } from '../../../lib/shop';
+import { activeVariants, cartApi, hasOptions, imageUrl, money, pdesc, pname, PRODUCT_COLUMNS, variantLabel, type ShopProduct } from '../../../lib/shop';
 import { supabase } from '../../../lib/supabase';
 
 export default function ProductPage() {
@@ -21,6 +21,9 @@ export default function ProductPage() {
   const [added, setAdded] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [o1, setO1] = useState<string | null>(null);
+  const [o2, setO2] = useState<string | null>(null);
+  const [needPick, setNeedPick] = useState(false);
 
   useEffect(() => {
     setP(undefined);
@@ -28,7 +31,9 @@ export default function ProductPage() {
       .then(({ data, error }) => {
         setFailed(!!error);
         setP((data as unknown as ShopProduct) ?? null);
-        setImg(0); setQty(1); setAdded(false);
+        setImg(0); setQty(1); setAdded(false); setNeedPick(false);
+        const vs = data ? activeVariants(data as unknown as ShopProduct) : [];
+        setO1(vs.length === 1 ? vs[0].option1 : null); setO2(vs.length === 1 ? vs[0].option2 : null);
       });
   }, [slug, attempt]);
   useEffect(() => { if (p) webTitle(`${p.name_en} · Zaujyn Shop`); }, [p]);
@@ -52,7 +57,28 @@ export default function ProductPage() {
   }
 
   const imgs = [...(p.shop_product_images ?? [])].sort((a, b) => a.sort - b.sort);
-  const max = Math.max(0, Math.min(p.stock, p.max_per_order));
+  // options (size / colour): the customer picks one before adding to the cart
+  const opts = hasOptions(p);
+  const vs = activeVariants(p);
+  const two = vs.some((v) => v.option2);
+  const v = vs.find((x) => x.option1 === o1 && (x.option2 ?? null) === (two ? o2 : null)) ?? null;
+  const values1 = [...new Set(vs.map((x) => x.option1))];
+  const values2 = [...new Set(vs.filter((x) => !o1 || x.option1 === o1).map((x) => x.option2).filter((x): x is string => !!x))];
+  const stock = opts ? (v ? v.stock : p.stock) : p.stock;
+  const shown = v && v.price_pkr != null ? { price_pkr: v.price_pkr, compare_at_pkr: v.compare_at_pkr } : v && v.compare_at_pkr ? { price_pkr: p.price_pkr, compare_at_pkr: v.compare_at_pkr } : p;
+  const max = Math.max(0, Math.min(stock, p.max_per_order));
+  function pick1(x: string) {
+    setO1(x); setNeedPick(false); setQty(1);
+    if (two && !vs.some((y) => y.option1 === x && y.option2 === o2)) setO2(null);
+    const m = vs.find((y) => y.option1 === x && y.image_id);
+    const at = m ? imgs.findIndex((i) => i.id === m.image_id) : -1;
+    if (at >= 0) setImg(at);
+  }
+  function addToCart(go: boolean) {
+    if (opts && !v) { setNeedPick(true); return; }
+    cartApi.add(p!.id, qty, max, v?.id);
+    if (go) router.push('/shop/checkout'); else setAdded(true);
+  }
   const cat = cats.find((c) => c.id === p.category_id);
   const low = settings?.low_stock_at ?? 3;
   const free = settings?.free_shipping_over_pkr && p.price_pkr >= settings.free_shipping_over_pkr;
@@ -84,7 +110,7 @@ export default function ProductPage() {
       <Text style={st.byline}>{tr('Sold by', 'فروخت کنندہ')} <Text style={{ color: S.link, fontWeight: '600' }}>Zaujyn Shop</Text>
         {p.sku ? `  ·  ${tr('Code', 'کوڈ')}: ${p.sku}` : ''}</Text>
       <View style={st.hr} />
-      <Price p={p} big />
+      <Price p={shown} big />
       <Text style={st.small}>{free ? tr('FREE delivery on this item', 'اس چیز پر مفت ڈیلیوری')
         : tr(`Delivery ${money(settings?.shipping_fee_pkr ?? 0)}`, `ڈیلیوری ${money(settings?.shipping_fee_pkr ?? 0)}`)}</Text>
       <View style={st.badges}>
@@ -107,13 +133,41 @@ export default function ProductPage() {
     </View>
   );
 
+  const chips = (label: string, values: string[], cur: string | null, onPick: (x: string) => void, inStock: (x: string) => boolean, id: string) => (
+    <View style={{ gap: 6 }}>
+      <Text style={st.optLabel}>{label}: <Text style={{ fontWeight: '700' }}>{cur ?? tr('choose', 'منتخب کریں')}</Text></Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {values.map((x) => {
+          const ok = inStock(x);
+          return (
+            <Pressable key={x} testID={`${id}-${x}`} accessibilityRole="radio" accessibilityState={{ selected: cur === x }}
+              onPress={() => onPick(x)} style={[st.opt, cur === x && st.optOn, !ok && st.optOut]}>
+              <Text style={[st.optText, !ok && { color: S.muted, textDecorationLine: 'line-through' }]}>{x}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+  const picker = opts && vs.length > 0 ? (
+    <View style={{ gap: 10 }}>
+      {chips(p.option1_name || tr('Option', 'انتخاب'), values1, o1, pick1,
+        (x) => vs.some((y) => y.option1 === x && y.stock > 0), 'opt1')}
+      {two && chips(p.option2_name || tr('Option', 'انتخاب'), values2, o2, (x) => { setO2(x); setNeedPick(false); setQty(1); },
+        (x) => vs.some((y) => y.option2 === x && (!o1 || y.option1 === o1) && y.stock > 0), 'opt2')}
+      {needPick && <Text style={{ color: S.warn, fontWeight: '700' }}>{tr(`Please choose ${[p.option1_name, two ? p.option2_name : null].filter(Boolean).join(' and ') || 'an option'}.`, 'براہِ کرم انتخاب کریں۔')}</Text>}
+    </View>
+  ) : null;
+
   const buyBox = (
     <View style={[st.buy, wide ? { width: 270 } : { width: '100%' }]}>
-      <Price p={p} />
+      <Price p={shown} />
       <Text style={st.small}>{free ? tr('FREE delivery', 'مفت ڈیلیوری') : tr('Cash on delivery all over Pakistan', 'پورے پاکستان میں کیش آن ڈیلیوری')}</Text>
-      <Text style={[st.stock, { color: p.stock <= 0 ? S.warn : p.stock <= low ? S.warn : S.ok }]}>
-        {p.stock <= 0 ? tr('Currently out of stock', 'فی الحال ختم ہے') : p.stock <= low ? tr(`Only ${p.stock} left in stock`, `صرف ${p.stock} باقی`) : tr('In stock', 'دستیاب')}
+      {picker}
+      <Text style={[st.stock, { color: stock <= 0 ? S.warn : stock <= low ? S.warn : S.ok }]}>
+        {stock <= 0 ? tr(v ? 'This option is out of stock' : 'Currently out of stock', 'فی الحال ختم ہے') : stock <= low ? tr(`Only ${stock} left in stock`, `صرف ${stock} باقی`) : tr('In stock', 'دستیاب')}
       </Text>
+      {v ? <Text style={st.small}>{tr('Selected', 'منتخب')}: {variantLabel(v)}</Text> : null}
       {max > 0 && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Text style={{ color: S.text, fontSize: 14 }}>{tr('Quantity', 'تعداد')}:</Text>
@@ -123,10 +177,10 @@ export default function ProductPage() {
       {added && (
         <View style={st.added}><Icon name="checkmark-circle" size={20} color={S.ok} /><Text style={{ color: S.ok, fontWeight: '700' }}>{tr('Added to cart', 'ٹوکری میں ڈال دیا')}</Text></View>
       )}
-      <ShopButton testID="add-to-cart" kind="cart" disabled={max <= 0} title={tr('Add to cart', 'ٹوکری میں ڈالیں')}
-        onPress={() => { cartApi.add(p.id, qty, max); setAdded(true); }} />
-      <ShopButton testID="buy-now" kind="buy" disabled={max <= 0 || settings?.is_open === false} title={tr('Buy now', 'ابھی خریدیں')}
-        onPress={() => { cartApi.add(p.id, qty, max); router.push('/shop/checkout'); }} />
+      <ShopButton testID="add-to-cart" kind="cart" disabled={max <= 0 && !(opts && !v)} title={tr('Add to cart', 'ٹوکری میں ڈالیں')}
+        onPress={() => addToCart(false)} />
+      <ShopButton testID="buy-now" kind="buy" disabled={(max <= 0 && !(opts && !v)) || settings?.is_open === false} title={tr('Buy now', 'ابھی خریدیں')}
+        onPress={() => addToCart(true)} />
       {added && <ShopButton kind="plain" title={tr('Go to cart', 'ٹوکری دیکھیں')} onPress={() => router.push('/shop/cart')} />}
       <View style={st.facts}>
         <Fact k={tr('Ships from', 'ترسیل')} v="Zaujyn Shop" />
@@ -160,6 +214,11 @@ function Fact({ k, v }: { k: string; v: string }) {
 }
 
 const st = StyleSheet.create({
+  optLabel: { fontSize: 14, color: S.text },
+  opt: { minWidth: 44, minHeight: 36, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: S.line, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  optOn: { borderColor: S.link, borderWidth: 2, backgroundColor: '#EDF7FA' },
+  optOut: { backgroundColor: S.soft, borderStyle: 'dashed' },
+  optText: { fontSize: 14, color: S.text, fontWeight: '600' },
   crumbs: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   crumb: { color: S.link, fontSize: 13.5 },
   crumbSep: { color: S.muted },

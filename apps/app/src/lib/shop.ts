@@ -7,16 +7,22 @@ import { supabase } from './supabase';
 
 export type ShopCategory = { id: string; slug: string; name_en: string; name_ur: string | null; sort: number; is_active: boolean };
 export type ShopImage = { id: string; storage_path: string; sort: number };
+export type ShopVariant = {
+  id: string; product_id: string; option1: string; option2: string | null; sku: string | null; price_pkr: number | null;
+  compare_at_pkr: number | null; stock: number; image_id: string | null; sort: number; is_active: boolean;
+};
 export type ShopProduct = {
   id: string; slug: string; sku: string | null; category_id: string | null; name_en: string; name_ur: string | null;
   description_en: string | null; description_ur: string | null; price_pkr: number; compare_at_pkr: number | null;
   stock: number; max_per_order: number; is_listed: boolean; is_featured: boolean; weight_grams: number | null;
-  created_at: string; shop_product_images?: ShopImage[];
+  option1_name: string | null; option2_name: string | null;
+  created_at: string; shop_product_images?: ShopImage[]; shop_variants?: ShopVariant[];
 };
 export type ShopSettings = {
   is_open: boolean; shipping_fee_pkr: number; free_shipping_over_pkr: number | null; cod_enabled: boolean; cod_fee_pkr: number;
   bank_transfer_enabled: boolean; easypaisa_enabled: boolean; jazzcash_enabled: boolean; card_enabled: boolean;
   whatsapp: string | null; notice_en: string | null; notice_ur: string | null; low_stock_at: number;
+  business_name?: string; business_phone?: string | null; business_address?: string | null; invoice_note?: string | null;
 };
 export type OrderView = {
   order_no: string; token: string; status: OrderStatus; payment_method: PaymentMethod; payment_status: string;
@@ -30,7 +36,13 @@ export type OrderStatus = 'pending' | 'confirmed' | 'packed' | 'shipped' | 'deli
 export type PaymentMethod = 'cod' | 'bank_transfer' | 'easypaisa' | 'jazzcash' | 'card';
 
 export const PRODUCT_COLUMNS =
-  'id,slug,sku,category_id,name_en,name_ur,description_en,description_ur,price_pkr,compare_at_pkr,stock,max_per_order,is_listed,is_featured,weight_grams,created_at,shop_product_images(id,storage_path,sort)';
+  'id,slug,sku,category_id,name_en,name_ur,description_en,description_ur,price_pkr,compare_at_pkr,stock,max_per_order,is_listed,is_featured,weight_grams,option1_name,option2_name,created_at,shop_product_images(id,storage_path,sort),shop_variants(id,product_id,option1,option2,sku,price_pkr,compare_at_pkr,stock,image_id,sort,is_active)';
+
+// options (size / colour) a customer can buy, in the owner's order
+export const activeVariants = (p: Pick<ShopProduct, 'shop_variants'>) =>
+  [...(p.shop_variants ?? [])].filter((v) => v.is_active).sort((a, b) => a.sort - b.sort || a.option1.localeCompare(b.option1));
+export const hasOptions = (p: Pick<ShopProduct, 'shop_variants'>) => (p.shop_variants ?? []).length > 0;
+export const variantLabel = (v: Pick<ShopVariant, 'option1' | 'option2'>) => (v.option2 ? `${v.option1} / ${v.option2}` : v.option1);
 
 export const money = (n: number | null | undefined) =>
   'Rs ' + Math.round(Number(n ?? 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -72,6 +84,8 @@ export function shopError(message: string | undefined, tr: (en: string, ur: stri
   if (m.includes('too_many_requests')) return tr('Too many orders from this number. Please wait for us to call you, or contact us on WhatsApp.', 'اس نمبر سے بہت زیادہ آرڈر ہیں۔ ہماری کال کا انتظار کریں یا واٹس ایپ پر رابطہ کریں۔');
   if (m.includes('payment_method_unavailable')) return tr('This payment method is not available yet. Please choose cash on delivery.', 'یہ طریقہ ابھی دستیاب نہیں۔ کیش آن ڈیلیوری منتخب کریں۔');
   if (m.includes('shop_closed')) return tr('The shop is closed for new orders right now.', 'دکان ابھی نئے آرڈر نہیں لے رہی۔');
+  if (m.includes('choose_option')) return tr('Please choose a size or colour for each item.', 'ہر چیز کا سائز یا رنگ منتخب کریں۔');
+  if (m.includes('customer_blocked')) return tr('We cannot take orders from this number online. Please contact us on WhatsApp.', 'اس نمبر سے آن لائن آرڈر نہیں لیا جا سکتا۔ واٹس ایپ پر رابطہ کریں۔');
   if (m.includes('invalid_input')) return tr('Please check your name, mobile number and full address.', 'اپنا نام، موبائل نمبر اور پورا پتہ چیک کریں۔');
   if (m.includes('invalid_state')) return tr('This order can no longer be changed.', 'اس آرڈر میں اب تبدیلی نہیں ہو سکتی۔');
   if (/fetch|network|Failed to/i.test(m)) return tr('No internet connection. Please try again.', 'انٹرنیٹ کنکشن نہیں۔ دوبارہ کوشش کریں۔');
@@ -90,21 +104,26 @@ function write(key: string, v: unknown) {
 }
 
 // ------------------------------------------------------------------- cart ----
-export type CartLine = { id: string; qty: number };
+// v = the chosen option (size / colour), if the product has options
+export type CartLine = { id: string; qty: number; v?: string };
 const CART_KEY = 'zaujyn-cart';
-let cart: CartLine[] = read<CartLine[]>(CART_KEY, []).filter((l) => l && typeof l.id === 'string' && l.qty > 0);
+let cart: CartLine[] = read<CartLine[]>(CART_KEY, [])
+  .filter((l) => l && typeof l.id === 'string' && l.qty > 0 && (l.v === undefined || typeof l.v === 'string'));
 const listeners = new Set<() => void>();
 const emit = () => { write(CART_KEY, cart); listeners.forEach((l) => l()); };
 const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
+export const lineKey = (l: Pick<CartLine, 'id' | 'v'>) => (l.v ? `${l.id}:${l.v}` : l.id);
+const same = (l: CartLine, id: string, v?: string) => l.id === id && (l.v ?? '') === (v ?? '');
 
 export const cartApi = {
-  add(id: string, qty = 1, max = 10) {
-    const cur = cart.find((l) => l.id === id);
-    cart = cur ? cart.map((l) => (l.id === id ? { ...l, qty: Math.min(max, l.qty + qty) } : l)) : [...cart, { id, qty: Math.min(max, qty) }];
+  add(id: string, qty = 1, max = 10, v?: string) {
+    const cur = cart.find((l) => same(l, id, v));
+    cart = cur ? cart.map((l) => (same(l, id, v) ? { ...l, qty: Math.min(max, l.qty + qty) } : l))
+      : [...cart, { id, qty: Math.min(max, qty), ...(v ? { v } : {}) }];
     emit();
   },
-  set(id: string, qty: number) {
-    cart = qty <= 0 ? cart.filter((l) => l.id !== id) : cart.map((l) => (l.id === id ? { ...l, qty } : l));
+  set(id: string, qty: number, v?: string) {
+    cart = qty <= 0 ? cart.filter((l) => !same(l, id, v)) : cart.map((l) => (same(l, id, v) ? { ...l, qty } : l));
     emit();
   },
   clear() { cart = []; emit(); },

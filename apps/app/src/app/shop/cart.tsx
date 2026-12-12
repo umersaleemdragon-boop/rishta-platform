@@ -4,7 +4,7 @@ import { EmptyState, Icon } from '../../components/kit';
 import { Box, Loading, QtyStepper, S, ShopButton, ShopScreen } from '../../components/shop';
 import { SumRow, useCartProducts } from '../../components/ShopCart';
 import { useI18n, useTr } from '../../lib/i18n';
-import { cartApi, firstImage, money, pname } from '../../lib/shop';
+import { cartApi, firstImage, imageUrl, money, pname } from '../../lib/shop';
 
 export default function Cart() {
   const { lang } = useI18n();
@@ -52,11 +52,12 @@ export default function Cart() {
         <Box style={{ flex: wide ? 1 : undefined, width: wide ? undefined : '100%', gap: 0 }}>
           <Text style={st.h1}>{tr('Shopping cart', 'خریداری کی ٹوکری')}</Text>
           <Text style={st.priceCol}>{tr('Price', 'قیمت')}</Text>
-          {lines.map(({ p, qty }) => {
-            const img = firstImage(p);
-            const max = Math.max(1, Math.min(p.stock, p.max_per_order));
+          {lines.map(({ p, v, qty, key, price, stock, option }) => {
+            const img = (v?.image_id && p.shop_product_images?.find((m) => m.id === v.image_id)?.storage_path
+              ? imageUrl(p.shop_product_images.find((m) => m.id === v.image_id)!.storage_path) : null) ?? firstImage(p);
+            const max = Math.max(1, Math.min(stock, p.max_per_order));
             return (
-              <View key={p.id} style={st.line}>
+              <View key={key} style={st.line}>
                 <Pressable accessibilityRole="link" onPress={() => router.push(`/shop/p/${p.slug}`)} style={st.img}>
                   {img ? <Image source={{ uri: img }} style={st.photo} resizeMode="contain" /> : <Icon name="image-outline" size={28} color="#B8BDBD" />}
                 </Pressable>
@@ -65,16 +66,17 @@ export default function Cart() {
                     <Pressable accessibilityRole="link" style={{ flex: 1 }} onPress={() => router.push(`/shop/p/${p.slug}`)}>
                       <Text style={st.name} numberOfLines={2}>{pname(p, lang)}</Text>
                     </Pressable>
-                    <Text style={st.price}>{money(p.price_pkr * qty)}</Text>
+                    <Text style={st.price}>{money(price * qty)}</Text>
                   </View>
-                  <Text style={[st.stock, { color: p.stock < qty ? S.warn : S.ok }]}>
-                    {p.stock <= 0 ? tr('Out of stock — please remove', 'ختم ہو گیا — براہِ کرم ہٹا دیں')
-                      : p.stock < qty ? tr(`Only ${p.stock} left`, `صرف ${p.stock} باقی`) : tr('In stock', 'دستیاب')}
+                  {option ? <Text style={st.option}>{[p.option1_name, p.option2_name].filter(Boolean).join(' / ') || tr('Option', 'انتخاب')}: <Text style={{ fontWeight: '700' }}>{option}</Text></Text> : null}
+                  <Text style={[st.stock, { color: stock < qty ? S.warn : S.ok }]}>
+                    {stock <= 0 ? tr('Out of stock — please remove', 'ختم ہو گیا — براہِ کرم ہٹا دیں')
+                      : stock < qty ? tr(`Only ${stock} left`, `صرف ${stock} باقی`) : tr('In stock', 'دستیاب')}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                    <QtyStepper qty={qty} max={max} onChange={(n) => cartApi.set(p.id, n)} />
+                    <QtyStepper qty={qty} max={max} onChange={(n) => cartApi.set(p.id, n, v?.id)} />
                     <Text style={st.sep}>|</Text>
-                    <Pressable accessibilityRole="button" onPress={() => cartApi.set(p.id, 0)} hitSlop={8}>
+                    <Pressable accessibilityRole="button" onPress={() => cartApi.set(p.id, 0, v?.id)} hitSlop={8}>
                       <Text style={st.action}>{tr('Delete', 'ہٹائیں')}</Text>
                     </Pressable>
                   </View>
@@ -93,6 +95,7 @@ export default function Cart() {
 
 const st = StyleSheet.create({
   h1: { fontSize: 26, fontWeight: '500', color: S.text },
+  option: { fontSize: 13.5, color: S.text },
   priceCol: { alignSelf: 'flex-end', color: S.muted, fontSize: 13.5, borderBottomWidth: 1, borderColor: '#E3E6E6', width: '100%', textAlign: 'right', paddingBottom: 6 },
   line: { flexDirection: 'row', gap: 14, paddingVertical: 16, borderBottomWidth: 1, borderColor: '#E3E6E6' },
   img: { width: 110, height: 110, borderRadius: 6, overflow: 'hidden', backgroundColor: S.soft, alignItems: 'center', justifyContent: 'center' },

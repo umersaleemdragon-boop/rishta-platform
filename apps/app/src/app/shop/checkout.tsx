@@ -48,7 +48,7 @@ export default function Checkout() {
     if (Object.values(errors).some(Boolean) || problems.length) return;
     setBusy(true);
     const { data, error } = await supabase.rpc('shop_place_order', {
-      p_items: lines.map((l) => ({ product_id: l.id, qty: l.qty })),
+      p_items: lines.map((l) => ({ product_id: l.id, ...(l.v ? { variant_id: l.v.id } : {}), qty: l.qty })),
       p_customer: { name: c.name.trim(), phone: c.phone, phone_alt: c.phone_alt.trim() || null, city: c.city.trim(),
                     address: c.address.trim(), note: c.note.trim() || null },
       p_payment: pay,
@@ -113,13 +113,14 @@ export default function Checkout() {
             {lines.map((l) => {
               const img = firstImage(l.p);
               return (
-                <View key={l.id} style={st.item}>
+                <View key={l.key} style={st.item}>
                   <View style={st.img}>{img ? <Image source={{ uri: img }} style={st.photo} resizeMode="contain" /> : <Icon name="image-outline" size={22} color="#B8BDBD" />}</View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={st.name} numberOfLines={2}>{pname(l.p, lang)}</Text>
+                    {l.option ? <Text style={st.qty}>{l.option}</Text> : null}
                     <Text style={st.qty}>{tr('Qty', 'تعداد')}: {l.qty}</Text>
                   </View>
-                  <Text style={st.price}>{money(l.p.price_pkr * l.qty)}</Text>
+                  <Text style={st.price}>{money(l.price * l.qty)}</Text>
                 </View>
               );
             })}

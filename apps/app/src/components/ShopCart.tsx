@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { PRODUCT_COLUMNS, useCart, type ShopProduct, type ShopSettings } from '../lib/shop';
+import { hasOptions, lineKey, PRODUCT_COLUMNS, useCart, variantLabel, type ShopProduct, type ShopSettings, type ShopVariant } from '../lib/shop';
 import { supabase } from '../lib/supabase';
 import { S } from './shop';
 
@@ -20,11 +20,22 @@ export function useCartProducts() {
       setProducts(Object.fromEntries(((data ?? []) as unknown as ShopProduct[]).map((p) => [p.id, p])));
     });
   }, [ids]);
-  const lines = products ? cart.filter((l) => products[l.id]?.is_listed).map((l) => ({ ...l, p: products[l.id] })) : [];
-  const subtotal = lines.reduce((n, l) => n + l.p.price_pkr * l.qty, 0);
+  // each line: the product, the chosen option (if any), its price and stock
+  const lines = (products ? cart : []).flatMap((l) => {
+    const p = products?.[l.id];
+    if (!p?.is_listed) return [];
+    let v: ShopVariant | null = null;
+    if (hasOptions(p)) {
+      v = (p.shop_variants ?? []).find((x) => x.id === l.v && x.is_active) ?? null;
+      if (!v) return [];
+    } else if (l.v) return [];
+    return [{ ...l, p, v, key: lineKey(l), price: v?.price_pkr ?? p.price_pkr, stock: v ? v.stock : p.stock,
+      option: v ? variantLabel(v) : null }];
+  });
+  const subtotal = lines.reduce((n, l) => n + l.price * l.qty, 0);
   const shipping = !settings || lines.length === 0 ? 0
     : settings.free_shipping_over_pkr && subtotal >= settings.free_shipping_over_pkr ? 0 : settings.shipping_fee_pkr;
-  const problems = lines.filter((l) => l.p.stock < l.qty);
+  const problems = lines.filter((l) => l.stock < l.qty);
   return { cart, products, settings, lines, subtotal, shipping, problems, loading: products === null };
 }
 

@@ -1,4 +1,4 @@
-import { router, Slot } from 'expo-router';
+import { router, Slot, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { AdminShell } from '../../../components/admin';
@@ -11,6 +11,7 @@ import { colors } from '../../../lib/theme';
 // manager = products and orders, packer = orders only.
 export default function ShopAdminLayout() {
   const [role, setRole] = useState<ShopRole | null | undefined>(undefined);
+  const path = usePathname();
   useEffect(() => {
     supabase.rpc('shop_my_role').then(({ data, error }) => setRole(error ? null : ((data as ShopRole | null) ?? null)));
   }, []);
@@ -23,6 +24,8 @@ export default function ShopAdminLayout() {
       </View>
     );
   }
+  // invoices, packing slips and labels print on a plain page, without the admin menus
+  if (path.startsWith('/shop-admin/print')) return <ShopRoleContext.Provider value={role}><Slot /></ShopRoleContext.Provider>;
   return (
     <ShopRoleContext.Provider value={role}>
       <AdminShell role={role} nav={SHOP_NAV} root="/shop-admin" label="Shop admin" back="/shop"><Slot /></AdminShell>

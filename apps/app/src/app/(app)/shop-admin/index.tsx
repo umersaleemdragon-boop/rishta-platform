@@ -34,7 +34,8 @@ export default function ShopDashboard() {
         {role !== 'packer' && <Stat label="Products on sale" value={d?.products_listed ?? 0} onPress={() => router.push('/shop-admin/products')} />}
         {role === 'owner' && <Stat label="Sales today" value={money(d?.today_sales_pkr)} />}
         {role === 'owner' && <Stat label="Sales this month" value={money(d?.month_sales_pkr)} onPress={() => router.push('/shop-admin/accounts')} />}
-        {role === 'owner' && <Stat label="Cash to collect from couriers" value={money(d?.cod_to_collect_pkr)} />}
+        {role === 'owner' && <Stat label="Cash still with couriers" value={money(d?.cod_to_collect_pkr)} onPress={() => router.push('/shop-admin/couriers')} />}
+        {role !== 'packer' && <Stat label="Take a WhatsApp / phone order" value="+" onPress={() => router.push('/shop-admin/order')} />}
       </View>
       {role !== 'packer' && (
         <Panel>

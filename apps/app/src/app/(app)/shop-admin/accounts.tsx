@@ -93,14 +93,19 @@ export default function ShopAccounts() {
             <Line k="Product sales" v={money(v('product_sales_pkr'))} />
             <Line k="Delivery + COD charges collected" v={money(v('shipping_charged_pkr'))} />
             <Line k="Discounts" v={money(v('discounts_pkr'))} />
+            <Line k="Refunds on part returns" v={`− ${money(v('refunds_pkr'))}`} />
             <Line k="Cost of goods sold (with freight)" v={`− ${money(v('cost_of_goods_pkr'))}`} />
+            <Line k="Damaged returns (loss at cost)" v={`− ${money(v('damaged_loss_pkr'))}`} />
             <Line k="Courier charges we paid" v={`− ${money(v('courier_cost_pkr'))}`} />
+            <Line k="Return courier charges" v={`− ${money(v('return_courier_pkr'))}`} />
             <Line k="Expenses" v={`− ${money(v('expenses_pkr'))}`} />
             <Line k="Net profit" v={money(v('net_profit_pkr'))} bold />
           </Panel>
           <Panel>
             <Text style={styles.h2}>Cash and stock</Text>
             <Line k="Cash received in this period" v={money(v('cash_received_pkr'))} />
+            <Line k="Paid to us by couriers (after their charges)" v={money(v('courier_paid_pkr'))} />
+            <Line k="Refunds paid back" v={`− ${money(v('refunds_paid_pkr'))}`} />
             <Line k="Cash on delivery still with couriers (now)" v={money(v('cod_pending_pkr'))} />
             <Line k="Stock bought in this period (incl. freight)" v={money(v('purchases_pkr'))} />
             <Line k="Freight paid on purchases" v={money(v('freight_pkr'))} />

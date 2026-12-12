@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { type NavItem } from '../components/admin';
+import { money } from './shop';
 
 // Shop admin (English, like the rishta staff panel). Every action is also checked by the database.
 export type ShopRole = 'owner' | 'manager' | 'packer';
@@ -9,21 +10,32 @@ export const useShopRole = () => useContext(ShopRoleContext);
 export const SHOP_NAV: NavItem[] = [
   { href: '/shop-admin', label: 'Dashboard', icon: 'grid-outline', roles: ['owner', 'manager', 'packer'] },
   { href: '/shop-admin/orders', label: 'Orders', icon: 'receipt-outline', roles: ['owner', 'manager', 'packer'] },
+  { href: '/shop-admin/customers', label: 'Customers', icon: 'people-outline', roles: ['owner', 'manager'] },
+  { href: '/shop-admin/returns', label: 'Returns', icon: 'return-down-back-outline', roles: ['owner', 'manager'] },
+  { href: '/shop-admin/couriers', label: 'Courier payments', icon: 'cash-outline', roles: ['owner'] },
   { href: '/shop-admin/products', label: 'Products', icon: 'pricetags-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/accounts', label: 'Accounts', icon: 'stats-chart-outline', roles: ['owner'] },
-  { href: '/shop-admin/settings', label: 'Shop settings', icon: 'settings-outline', roles: ['owner'] },
+  { href: '/shop-admin/settings', label: 'Shop settings', icon: 'settings-outline', roles: ['owner', 'manager'] },
   { href: '/shop-admin/team', label: 'Shop team', icon: 'people-circle-outline', roles: ['owner'] },
 ];
 
+export type AdminOrderItem = {
+  id: string; name: string; sku: string | null; qty: number; unit_price_pkr: number; product_id: string | null;
+  variant_id: string | null; variant_name: string | null; returned_qty: number;
+};
 export type AdminOrder = {
   id: string; order_no: string; status: string; payment_method: string; payment_status: string; customer_name: string;
   phone: string; phone_alt: string | null; city: string; address: string; customer_note: string | null; subtotal_pkr: number;
   shipping_pkr: number; cod_fee_pkr: number; discount_pkr: number; total_pkr: number; courier: string | null; tracking_no: string | null;
   courier_cost_pkr: number | null; staff_note: string | null; cancel_reason: string | null; created_at: string; updated_at: string;
-  shop_order_items?: { id: string; name: string; sku: string | null; qty: number; unit_price_pkr: number; product_id: string | null }[];
+  source: string; customer_id: string | null; exchange_for_order_id: string | null; paid_at: string | null; shipped_at: string | null;
+  delivered_at: string | null;
+  shop_order_items?: AdminOrderItem[];
 };
 export const ORDER_COLUMNS =
-  'id,order_no,status,payment_method,payment_status,customer_name,phone,phone_alt,city,address,customer_note,subtotal_pkr,shipping_pkr,cod_fee_pkr,discount_pkr,total_pkr,courier,tracking_no,courier_cost_pkr,staff_note,cancel_reason,created_at,updated_at,shop_order_items(id,name,sku,qty,unit_price_pkr,product_id)';
+  'id,order_no,status,payment_method,payment_status,customer_name,phone,phone_alt,city,address,customer_note,subtotal_pkr,shipping_pkr,cod_fee_pkr,discount_pkr,total_pkr,courier,tracking_no,courier_cost_pkr,staff_note,cancel_reason,created_at,updated_at,source,customer_id,exchange_for_order_id,paid_at,shipped_at,delivered_at,shop_order_items(id,name,sku,qty,unit_price_pkr,product_id,variant_id,variant_name,returned_qty)';
+
+export const itemName = (i: Pick<AdminOrderItem, 'name' | 'variant_name'>) => (i.variant_name ? `${i.name} (${i.variant_name})` : i.name);
 
 export const STATUS_EN: Record<string, string> = {
   pending: 'New — call to confirm', confirmed: 'Confirmed', packed: 'Packed', shipped: 'Shipped', delivered: 'Delivered',
@@ -33,14 +45,69 @@ export const NEXT: Record<string, { to: string; label: string; danger?: boolean 
   pending: [{ to: 'confirmed', label: 'Confirmed on call' }, { to: 'cancelled', label: 'Cancel', danger: true }],
   confirmed: [{ to: 'packed', label: 'Mark packed' }, { to: 'cancelled', label: 'Cancel', danger: true }],
   packed: [{ to: 'shipped', label: 'Hand to courier' }, { to: 'cancelled', label: 'Cancel', danger: true }],
-  shipped: [{ to: 'delivered', label: 'Delivered (cash received)' }, { to: 'returned', label: 'Returned', danger: true }],
+  shipped: [{ to: 'delivered', label: 'Delivered' }],
 };
 
-export const adminShopError = (m?: string) => {
-  const s = m ?? '';
+export const SOURCES: { code: string; label: string }[] = [
+  { code: 'whatsapp', label: 'WhatsApp' }, { code: 'phone', label: 'Phone call' }, { code: 'facebook', label: 'Facebook' },
+  { code: 'instagram', label: 'Instagram' }, { code: 'shop', label: 'In person' }, { code: 'other', label: 'Other' },
+];
+export const SOURCE_EN: Record<string, string> = {
+  website: 'Website', exchange: 'Exchange', ...Object.fromEntries(SOURCES.map((s) => [s.code, s.label])),
+};
+
+export const REASONS: { code: string; label: string; rto?: boolean }[] = [
+  { code: 'refused', label: 'Refused at the door', rto: true },
+  { code: 'not_reachable', label: 'Phone off / not reachable', rto: true },
+  { code: 'wrong_address', label: 'Wrong or incomplete address', rto: true },
+  { code: 'damaged', label: 'Arrived damaged' },
+  { code: 'wrong_item', label: 'Wrong item sent' },
+  { code: 'size_issue', label: 'Size / fit problem' },
+  { code: 'quality', label: 'Did not like the quality' },
+  { code: 'changed_mind', label: 'Changed their mind' },
+  { code: 'other', label: 'Other', rto: true },
+];
+export const REASON_EN: Record<string, string> = Object.fromEntries(REASONS.map((r) => [r.code, r.label]));
+export const RETURN_KIND_EN: Record<string, string> = { rto: 'Came back undelivered', customer_return: 'Customer return', exchange: 'Exchange' };
+export const MONEY_ACCOUNTS: { code: string; label: string }[] = [
+  { code: 'cash', label: 'Cash' }, { code: 'bank_transfer', label: 'Bank' }, { code: 'easypaisa', label: 'Easypaisa' }, { code: 'jazzcash', label: 'JazzCash' },
+];
+
+// WhatsApp message templates: {name} {order_no} {total} {items} {courier} {tracking} {tracking_url}
+export type Template = { code: string; title: string; body_en: string; body_ur: string | null; sort: number };
+export function fillTemplate(body: string, o: AdminOrder, couriers: { code: string; name: string; tracking_url?: string | null }[]) {
+  const c = couriers.find((x) => x.code === o.courier);
+  const url = c?.tracking_url && o.tracking_no ? c.tracking_url.replace('{n}', o.tracking_no) : '';
+  const vals: Record<string, string> = {
+    name: o.customer_name.split(' ')[0] ?? o.customer_name, order_no: o.order_no, total: money(o.total_pkr),
+    items: (o.shop_order_items ?? []).map((i) => `${itemName(i)} × ${i.qty}`).join(', '),
+    courier: c?.name ?? '', tracking: o.tracking_no ?? '', tracking_url: url,
+  };
+  return body.replace(/\{(\w+)\}/g, (m, k: string) => (k in vals ? vals[k] : m)).replace(/\n{3,}/g, '\n\n').trim();
+}
+export const waLink = (phone: string, text?: string) =>
+  `https://wa.me/92${phone.replace(/^0/, '')}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+
+// Pakistan date (YYYY-MM-DD) for date fields
+export const pkDate = (d = new Date()) => new Date(d.getTime() + 5 * 3600 * 1000).toISOString().slice(0, 10);
+export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+
+export const adminShopError = (m?: string, hint?: string | null) => {
+  const s = `${m ?? ''} ${hint ?? ''}`;
+  const h = hint && !/^[a-z_]+$/.test(hint) ? hint : '';
+  const named = (t: string) => (h ? `${t} (${h})` : t);
   if (s.includes('not_authorized')) return 'You do not have permission for this.';
+  if (s.includes('option_has_stock')) return 'This option still has stock. Set its stock to 0 first, or hide it.';
   if (s.includes('invalid_state')) return 'This order has moved on already. Refresh the page.';
+  if (s.includes('choose_option')) return named('Choose the option (size / colour) for each product that has options.');
+  if (s.includes('out_of_stock')) return named('Not enough stock for one of the items.');
+  if (s.includes('product_unavailable')) return named('One of the products or options is not available.');
+  if (s.includes('customer_blocked')) return 'This customer is blocked.';
+  if (s.includes('too_many_requests')) return 'Too many tries. Please wait and try again.';
   if (s.includes('duplicate key') && s.includes('slug')) return 'Another product already uses this web address. Change the name or address.';
+  if (s.includes('duplicate key') && s.includes('shop_variants_sku')) return 'Another option already uses this code (SKU).';
   if (s.includes('duplicate key') && s.includes('sku')) return 'Another product already uses this code (SKU).';
-  return s.replace(/^.*?: /, '') || 'Something went wrong.';
+  if (s.includes('duplicate key') && s.includes('shop_variants')) return 'This option already exists.';
+  if (s.includes('invalid_input')) return h ? (/[.?!]$/.test(h) ? h : `Please check the quantity for ${h}.`) : 'Please check what you typed.';
+  return (m ?? '').replace(/^.*?: /, '') || 'Something went wrong.';
 };

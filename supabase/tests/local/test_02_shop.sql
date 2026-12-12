@@ -153,11 +153,13 @@ do $$ declare v_o uuid; v jsonb; begin
   update public.shop_couriers set tracking_url = 'https://example.com/track?n={n}' where code = 'tcs';
   perform public.shop_admin_update_order(v_o, p_courier_cost => 300);
   perform public.shop_admin_update_order(v_o, 'delivered');
+  assert (select payment_status from public.shop_orders where id = v_o) = 'unpaid', 'courier cash not received yet';
+  perform public.shop_admin_create_settlement('tcs', current_date, 'bank', jsonb_build_array(jsonb_build_object('order_id', v_o)));
   insert into public.shop_expenses (category, amount_pkr, note) values ('packaging', 500, 'boxes');
 
   perform t.anon();
   v := public.shop_order_status(t.txt('no1'), t.txt('tok1'));
-  assert v ->> 'status' = 'delivered' and v ->> 'payment_status' = 'paid', 'COD paid on delivery';
+  assert v ->> 'status' = 'delivered' and v ->> 'payment_status' = 'paid', 'COD paid when the courier pays us';
   assert v ->> 'tracking_url' = 'https://example.com/track?n=TCS123456', 'tracking link built';
   assert jsonb_array_length(v -> 'events') = 5, 'timeline';
 

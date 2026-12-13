@@ -82,5 +82,6 @@ end $$;
 -- Columns and tables of Supabase's auth schema used by the staff panel (login block, last sign-in).
 alter table auth.users add column if not exists banned_until timestamptz;
 alter table auth.users add column if not exists last_sign_in_at timestamptz;
+alter table storage.objects add column if not exists metadata jsonb;
 create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid);
 create table if not exists auth.refresh_tokens (id bigserial primary key, user_id text, session_id uuid);

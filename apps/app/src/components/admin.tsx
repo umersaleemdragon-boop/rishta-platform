@@ -7,34 +7,37 @@ import { supabase } from '../lib/supabase';
 import { Icon, type IconName } from './kit';
 
 // Staff-only admin panel (English). Every action is also enforced in the database.
-export type NavItem = { href: string; label: string; icon: IconName; roles: string[] };
+// perm: hidden when that area is switched off for the person on the Team page (super admins see everything)
+export type NavItem = { href: string; label: string; icon: IconName; roles: string[]; perm?: string };
 export const NAV: NavItem[] = [
   { href: '/admin', label: 'Dashboard', icon: 'grid-outline', roles: ['super_admin', 'verifier', 'matchmaker', 'accountant'] },
-  { href: '/admin/approvals', label: 'Approvals', icon: 'checkmark-done-outline', roles: ['super_admin', 'verifier'] },
-  { href: '/admin/verifications', label: 'Verifications', icon: 'card-outline', roles: ['super_admin', 'verifier'] },
-  { href: '/admin/photos', label: 'Photo checks', icon: 'images-outline', roles: ['super_admin', 'verifier'] },
+  { href: '/admin/approvals', label: 'Approvals', icon: 'checkmark-done-outline', roles: ['super_admin', 'verifier'], perm: 'approve_profiles' },
+  { href: '/admin/verifications', label: 'Verifications', icon: 'card-outline', roles: ['super_admin', 'verifier'], perm: 'review_checks' },
+  { href: '/admin/photos', label: 'Photo checks', icon: 'images-outline', roles: ['super_admin', 'verifier'], perm: 'review_photos' },
   { href: '/admin/photo-library', label: 'Photo library', icon: 'albums-outline', roles: ['super_admin', 'verifier', 'matchmaker'] },
-  { href: '/admin/phones', label: 'Phone checks', icon: 'logo-whatsapp', roles: ['super_admin', 'verifier'] },
-  { href: '/admin/payments', label: 'Payments', icon: 'cash-outline', roles: ['super_admin', 'accountant'] },
+  { href: '/admin/phones', label: 'Phone checks', icon: 'logo-whatsapp', roles: ['super_admin', 'verifier'], perm: 'review_checks' },
+  { href: '/admin/payments', label: 'Payments', icon: 'cash-outline', roles: ['super_admin', 'accountant'], perm: 'payments' },
   { href: '/admin/accounts', label: 'Payment accounts', icon: 'wallet-outline', roles: ['super_admin', 'accountant'] },
   { href: '/admin/members', label: 'All members', icon: 'people-outline', roles: ['super_admin', 'verifier', 'matchmaker', 'accountant'] },
-  { href: '/admin/rishtas', label: 'Rishtas', icon: 'heart-outline', roles: ['super_admin', 'matchmaker'] },
-  { href: '/admin/meetings', label: 'Meetings', icon: 'calendar-outline', roles: ['super_admin', 'matchmaker'] },
-  { href: '/admin/messages', label: 'Messages', icon: 'chatbubbles-outline', roles: ['super_admin', 'matchmaker'] },
+  { href: '/admin/rishtas', label: 'Rishtas', icon: 'heart-outline', roles: ['super_admin', 'matchmaker'], perm: 'rishtas' },
+  { href: '/admin/meetings', label: 'Meetings', icon: 'calendar-outline', roles: ['super_admin', 'matchmaker'], perm: 'rishtas' },
+  { href: '/admin/messages', label: 'Messages', icon: 'chatbubbles-outline', roles: ['super_admin', 'matchmaker'], perm: 'messages' },
   { href: '/admin/reminders', label: 'Reminders', icon: 'alarm-outline', roles: ['super_admin', 'verifier', 'matchmaker', 'accountant'] },
+  { href: '/admin/reports', label: 'Reports', icon: 'bar-chart-outline', roles: ['super_admin', 'verifier', 'matchmaker', 'accountant'], perm: 'reports' },
+  { href: '/admin/safety', label: 'Safety', icon: 'shield-checkmark-outline', roles: ['super_admin', 'verifier'] },
   { href: '/admin/import', label: 'WhatsApp import', icon: 'cloud-upload-outline', roles: ['super_admin', 'matchmaker'] },
   { href: '/admin/bureaus', label: 'Bureaus', icon: 'business-outline', roles: ['super_admin'] },
   { href: '/admin/team', label: 'Team', icon: 'people-circle-outline', roles: ['super_admin'] },
   { href: '/admin/settings', label: 'Settings', icon: 'settings-outline', roles: ['super_admin'] },
 ];
 
-export function AdminShell({ role, children, nav: navItems = NAV, root = '/admin', label = 'Staff panel', back = '/me' }: {
-  role: string; children: ReactNode; nav?: NavItem[]; root?: string; label?: string; back?: string;
+export function AdminShell({ role, children, nav: navItems = NAV, root = '/admin', label = 'Staff panel', back = '/me', perms }: {
+  role: string; children: ReactNode; nav?: NavItem[]; root?: string; label?: string; back?: string; perms?: Record<string, boolean> | null;
 }) {
   const { width } = useWindowDimensions();
   const path = usePathname();
   const wide = width >= 900;
-  const items = navItems.filter((n) => n.roles.includes(role));
+  const items = navItems.filter((n) => n.roles.includes(role) && !(n.perm && perms && perms[n.perm] === false));
   const isActive = (href: string) => (href === root ? path === root : path.startsWith(href));
 
   const nav = items.map((n) => (
@@ -161,10 +164,14 @@ export async function ownProfileIds(): Promise<Set<string>> {
   return new Set(((data ?? []) as unknown[]).map(String));
 }
 
-export function adminError(message: string): string {
-  return message.includes('own_bureau_profile')
-    ? 'This profile belongs to your own bureau. Another staff member must check it.'
-    : message;
+export function adminError(message: string, hint?: string | null): string {
+  if (message.includes('own_bureau_profile')) return 'This profile belongs to your own bureau. Another staff member must check it.';
+  if (message.includes('no_permission')) return 'This is switched off for your login. Ask a super admin to turn it on in Team.';
+  if (message.includes('number_blocked')) return 'This phone number is on the blocked numbers list (Safety page). Remove it from the list first.';
+  if (message.includes('too_many_photos')) return `This profile already has the most photos allowed${hint ? ` (${hint})` : ''}. Remove one first, or change the limit in Settings.`;
+  if (message.includes('not_authorized')) return 'Your role cannot do this.';
+  if (hint) return hint;
+  return message;
 }
 
 export function OwnHiddenNote({ count }: { count: number }) {

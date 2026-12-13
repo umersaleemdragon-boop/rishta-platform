@@ -9,7 +9,18 @@ import { EmptyState, Icon, Tag } from './kit';
 import { Banner, Button, Row } from './ui';
 
 type PhotoRow = { id: string; storage_path: string; status: string; is_primary: boolean; sort_order: number; is_display: boolean };
-const MAX = 6;
+// Photos allowed per profile: set by staff in Settings (the database enforces the same number).
+let maxCache: number | null = null;
+function useMaxPhotos() {
+  const [max, setMax] = useState(maxCache ?? 6);
+  useEffect(() => {
+    supabase.from('app_settings').select('value').eq('key', 'photo_rules').maybeSingle().then(({ data }) => {
+      const n = Number((data?.value as { max_photos?: number } | undefined)?.max_photos);
+      if (n >= 1) { maxCache = n; setMax(n); }
+    });
+  }, []);
+  return max;
+}
 
 // Add / remove photos, pick the display picture, and (for bureau profiles) record whether
 // the client agrees to show it on public pages. Used in the profile form and on the Photos page.
@@ -25,6 +36,7 @@ export function PhotoManager({ profileId, gender, publicConsent, compact }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPublic, setIsPublic] = useState<boolean | null>(null);
+  const MAX = useMaxPhotos();
 
   const load = useCallback(async () => {
     forgetPhotoUrls(profileId);
@@ -58,7 +70,11 @@ export function PhotoManager({ profileId, gender, publicConsent, compact }: {
       const { error: err } = await supabase.from('profile_photos').insert({
         profile_id: profileId, storage_path: path, is_primary: first, sort_order: rows.length, is_display: !hasDisplay,
       });
-      if (err) throw err;
+      if (err) {
+        // not saved (for example the photo limit was reached): remove the uploaded file again
+        await supabase.storage.from('profile-photos').remove([path, thumbPath(path)]);
+        throw err;
+      }
       await load();
     } catch (e) {
       setError(friendlyError(e as { message?: string }, lang));
@@ -105,7 +121,7 @@ export function PhotoManager({ profileId, gender, publicConsent, compact }: {
     <View style={{ gap: space(3) }}>
       {error && <Banner kind="error">{error}</Banner>}
       {loading && <ActivityIndicator color={colors.primary} />}
-      {!loading && rows.length === 0 && !compact && <EmptyState icon="images-outline" text={t('maxPhotos')} />}
+      {!loading && rows.length === 0 && !compact && <EmptyState icon="images-outline" text={t('maxPhotos', { n: String(MAX) })} />}
       <View style={styles.grid}>
         {rows.map((r) => (
           <View key={r.id} style={[styles.tile, compact && styles.tileCompact, r.is_display && th && { borderColor: th.stripe, borderWidth: 2 }]}>
@@ -129,7 +145,7 @@ export function PhotoManager({ profileId, gender, publicConsent, compact }: {
           </View>
         ))}
       </View>
-      {rows.length < MAX && (
+      {rows.filter((r) => r.status !== 'rejected').length < MAX && (
         <Button title={`+ ${t('addPhoto')}`} variant={compact ? 'secondary' : 'primary'} color={th?.button} onPress={add} loading={busy} testID="add-photo" />
       )}
       <Text style={styles.note}>

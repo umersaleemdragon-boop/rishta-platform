@@ -35,3 +35,9 @@ export function useLookups() {
         .map((i) => ({ value: i.value, label: (lang === 'ur' ? i.label_ur : null) ?? i.label_en })),
   };
 }
+
+// After staff change a list in Settings, load it again next time it is needed.
+export function forgetLookups() {
+  cache = null;
+  pending = null;
+}

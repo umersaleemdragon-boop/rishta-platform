@@ -3,10 +3,12 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { AdminShell } from '../../../components/admin';
 import { Button } from '../../../components/ui';
 import { useSession } from '../../../lib/session';
+import { useStaffPerms } from '../../../lib/staffPerms';
 import { colors } from '../../../lib/theme';
 
 export default function AdminLayout() {
   const { loading, staffRole } = useSession();
+  const perms = useStaffPerms(!!staffRole);
   if (loading) return <ActivityIndicator color={colors.primary} style={{ marginTop: 80 }} />;
   if (!staffRole) {
     // Members never see the panel; the database refuses them anyway.
@@ -17,5 +19,5 @@ export default function AdminLayout() {
       </View>
     );
   }
-  return <AdminShell role={staffRole}><Slot /></AdminShell>;
+  return <AdminShell role={staffRole} perms={perms}><Slot /></AdminShell>;
 }

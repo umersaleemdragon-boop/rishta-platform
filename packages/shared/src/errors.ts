@@ -42,6 +42,9 @@ export const ERROR_MESSAGES: Record<string, { en: string; ur: string }> = {
   image_too_large: { en: 'This photo is too large. Please choose a smaller photo (under 5 MB).', ur: 'یہ تصویر بہت بڑی ہے۔ براہِ کرم چھوٹی تصویر منتخب کریں (5 MB سے کم)۔' },
   image_type_not_supported: { en: 'This photo type cannot be used. Please choose a JPG or PNG photo, or take a screenshot of it and upload that.', ur: 'اس قسم کی تصویر استعمال نہیں ہو سکتی۔ براہِ کرم JPG یا PNG تصویر منتخب کریں، یا اس کا اسکرین شاٹ لے کر اپ لوڈ کریں۔' },
   network_error: { en: 'No internet connection. Please check your internet and try again.', ur: 'انٹرنیٹ کنکشن نہیں ہے۔ اپنا انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔' },
+  number_blocked: { en: 'This phone number cannot be used on Zaujyn. Please contact us if you think this is a mistake.', ur: 'یہ فون نمبر زوجین پر استعمال نہیں ہو سکتا۔ اگر یہ غلطی ہے تو ہم سے رابطہ کریں۔' },
+  too_many_photos: { en: 'This profile already has the most photos allowed. Remove one to add another.', ur: 'اس پروفائل پر تصاویر کی حد پوری ہو چکی ہے۔ نئی تصویر کے لیے ایک ہٹائیں۔' },
+  no_permission: { en: 'This is switched off for your login.', ur: 'یہ آپ کے لاگ اِن کے لیے بند ہے۔' },
   too_many_requests: { en: 'Too many tries today. Please try again tomorrow.', ur: 'آج بہت زیادہ کوششیں ہو گئیں۔ براہِ کرم کل دوبارہ کوشش کریں۔' },
 };
 

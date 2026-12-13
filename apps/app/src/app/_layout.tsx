@@ -6,6 +6,10 @@ import { AuthProvider, useAuth } from '../lib/auth';
 import { I18nProvider } from '../lib/i18n';
 import { colors } from '../lib/theme';
 
+// Signed-out visitors who open an app page (for example the home-screen icon, which opens /matches)
+// go to the sign-in page, not to the first public page in the list (the shop).
+export const unstable_settings = { anchor: 'sign-in' };
+
 function RootNavigator() {
   const { session, loading } = useAuth();
   if (loading) return <Loading />;

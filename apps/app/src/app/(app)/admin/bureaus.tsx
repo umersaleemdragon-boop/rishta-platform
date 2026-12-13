@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PageTitle, Panel } from '../../../components/admin';
@@ -52,14 +52,14 @@ export default function Bureaus() {
 
   return (
     <>
-      <PageTitle title="Bureaus" sub="Bureaus register themselves at zaujyn.com/bureau-signup. Approve them here. They never see or contact individual members." />
+      <PageTitle title="Bureaus" sub="Bureaus register themselves at zaujyn.com/bureau-signup. Approve them here. Tap a bureau's name to open its page." />
       {msg && <Banner kind={msg.kind}>{msg.text}</Banner>}
 
       <Text style={styles.h2}>Waiting for approval ({pending.length})</Text>
       {pending.length === 0 && <Text style={styles.sub}>No new registrations.</Text>}
       {pending.map((b) => (
         <Panel key={b.bureau_id}>
-          <Text style={styles.name}>{b.name}</Text>
+          <Text style={[styles.name, styles.link]} onPress={() => router.push(`/admin/bureau/${b.bureau_id}`)} accessibilityRole="link">{b.name}</Text>
           <Text style={styles.sub} selectable>{[b.city, b.address].filter(Boolean).join(' · ')}</Text>
           <Text style={styles.sub} selectable>Phone {b.phone}{b.whatsapp ? ` · WhatsApp ${b.whatsapp}` : ''}</Text>
           <Text style={styles.sub} selectable>Owner {b.owner_name} · CNIC {cnic(b.owner_cnic)} · {b.owner_email}</Text>
@@ -92,7 +92,7 @@ export default function Bureaus() {
         {others.map((b) => (
           <View key={b.bureau_id} style={[styles.row, b.status !== 'active' && { opacity: 0.6 }]}>
             <View style={{ flex: 1, minWidth: 220, gap: 2 }}>
-              <Text style={styles.name}>{b.name}</Text>
+              <Text style={[styles.name, styles.link]} onPress={() => router.push(`/admin/bureau/${b.bureau_id}`)} accessibilityRole="link" testID="bureau-link">{b.name}</Text>
               <Text style={styles.sub} selectable>{[b.code, b.city, b.phone, b.owner_name, b.owner_email].filter(Boolean).join(' · ')}</Text>
               <Text style={styles.sub}>{b.profiles_active} live / {b.profiles_total} profiles · {b.logins} login{b.logins === 1 ? '' : 's'}</Text>
             </View>
@@ -100,6 +100,7 @@ export default function Bureaus() {
               {b.is_platform && <Tag label="Zaujyn office" tone="gold" />}
               <Tag label={b.status} tone={b.status === 'active' ? 'green' : b.status === 'rejected' ? 'grey' : 'red'} />
             </Row>
+            <Button title="Open" variant="ghost" onPress={() => router.push(`/admin/bureau/${b.bureau_id}`)} />
             {!b.is_platform && b.status !== 'rejected' && (b.status === 'active'
               ? <Button title="Suspend" variant="ghost" disabled={busy} onPress={() => setStatus(b, 'suspended')} />
               : <Button title="Re-activate" variant="ghost" disabled={busy} onPress={() => setStatus(b, 'active')} />)}
@@ -115,6 +116,7 @@ const styles = StyleSheet.create({
   h2: { fontSize: 17, fontWeight: '800', color: colors.primary },
   sub: { fontSize: 13.5, color: colors.muted },
   name: { fontSize: 15, fontWeight: '700', color: colors.text },
+  link: { color: colors.primary, textDecorationLine: 'underline' },
   half: { flexGrow: 1, flexBasis: 160 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space(3), backgroundColor: '#fff',
     borderWidth: 1, borderColor: colors.border, borderRadius: radius.lg, padding: space(4) },

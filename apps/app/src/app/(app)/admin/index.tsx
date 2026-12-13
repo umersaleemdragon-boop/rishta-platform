@@ -11,14 +11,21 @@ type Stats = Record<string, number | Record<string, number>>;
 export default function Dashboard() {
   const [s, setS] = useState<Stats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [due, setDue] = useState(0);
   useFocusEffect(useCallback(() => {
     supabase.rpc('admin_dashboard_stats').then(({ data, error: err }) => { if (err) setError(err.message); else setS(data as Stats); });
+    // my follow-ups that are due today or late
+    supabase.rpc('admin_reminders', { p_scope: 'mine', p_status: 'open', p_profile: null }).then(({ data }) => {
+      const end = new Date(); end.setHours(23, 59, 59, 999);
+      setDue(((data ?? []) as { due_at: string }[]).filter((r) => new Date(r.due_at) <= end).length);
+    });
   }, []));
   const n = (k: string) => Number(s?.[k] ?? 0);
   const subs = (s?.active_subscriptions ?? {}) as Record<string, number>;
   const byGender = (s?.profiles_active_by_gender ?? {}) as Record<string, number>;
 
   const queues = [
+    { label: 'My reminders due today', value: due, href: '/admin/reminders' },
     { label: 'Profiles to approve', value: n('profiles_pending_review'), href: '/admin/approvals' },
     { label: 'CNIC checks', value: n('verifications_pending'), href: '/admin/verifications' },
     { label: 'Payments to verify', value: n('payments_pending'), href: '/admin/payments' },
@@ -31,8 +38,8 @@ export default function Dashboard() {
     { label: 'Paid members', value: `Standard ${subs.standard ?? 0} · Premium ${subs.premium ?? 0}` },
     { label: 'Revenue this month', value: `PKR ${n('revenue_this_month_pkr').toLocaleString('en-PK')}` },
     { label: 'New profiles (7 days)', value: String(n('new_profiles_7d')) },
-    { label: 'Upcoming meetings', value: String(n('meetings_upcoming')) },
-    { label: 'Rishtas confirmed', value: String(n('rishtas_confirmed_total')) },
+    { label: 'Upcoming meetings', value: String(n('meetings_upcoming')), href: '/admin/meetings' },
+    { label: 'Rishtas confirmed', value: String(n('rishtas_confirmed_total')), href: '/admin/rishtas' },
   ];
 
   return (
@@ -49,11 +56,12 @@ export default function Dashboard() {
         ))}
       </View>
       <View style={styles.facts}>
-        {facts.map((f) => (
-          <View key={f.label} style={styles.fact}>
-            <Text style={styles.factL}>{f.label}</Text>
+        {facts.map((f: { label: string; value: string; href?: string }) => (
+          <Pressable key={f.label} style={styles.fact} disabled={!f.href} accessibilityRole={f.href ? 'link' : undefined}
+            onPress={() => f.href && router.push(f.href as never)}>
+            <Text style={styles.factL}>{f.label}{f.href ? ' →' : ''}</Text>
             <Text style={styles.factV}>{f.value}</Text>
-          </View>
+          </Pressable>
         ))}
       </View>
     </>

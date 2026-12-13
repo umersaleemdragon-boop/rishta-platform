@@ -206,6 +206,10 @@ export default function Members() {
             <Button title="Feature" variant="ghost" disabled={busy} onPress={() => bulk('feature', 'Feature')} testID="bulk-feature" />
             <Button title="Unfeature" variant="ghost" disabled={busy} onPress={() => bulk('unfeature', 'Unfeature')} />
             <Button title="Add note" variant="ghost" disabled={busy} onPress={() => bulk('note', 'Add note')} testID="bulk-note" />
+            {(isOwner || staffRole === 'matchmaker') && picked.size <= 200 && (
+              <Button title="Send message" variant="ghost" disabled={busy} testID="bulk-message"
+                onPress={() => router.push(`/admin/messages?ids=${[...picked].join(',')}`)} />
+            )}
           </Row>
           {isOwner && (
             <>

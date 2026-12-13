@@ -1,5 +1,6 @@
 {
 "add": 61699,
+"alarm-outline": 61709,
 "albums-outline": 61712,
 "alert": 61714,
 "alert-circle-outline": 61716,
@@ -72,6 +73,7 @@
 "menu": 62545,
 "notifications": 62581,
 "notifications-outline": 62591,
+"open": 62599,
 "options-outline": 62603,
 "pause": 62611,
 "people": 62623,
@@ -118,5 +120,6 @@
 "time-outline": 62942,
 "today": 62947,
 "trash-outline": 62966,
+"videocam-outline": 62993,
 "wallet-outline": 63014
 }

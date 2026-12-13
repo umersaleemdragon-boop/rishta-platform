@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar, Icon, Tag } from '../../../components/kit';
 import { RemovedByBureauNotice } from '../../../components/RemovedByBureauNotice';
+import { StaffMessages } from '../../../components/StaffMessages';
 import { TopBar } from '../../../components/TopBar';
 import { VerificationCard } from '../../../components/VerificationCard';
 import { Banner, Button, Card, Field, H1, H2, P, Row, Screen, YesNo } from '../../../components/ui';
@@ -105,6 +106,7 @@ export default function Me() {
 
       <H2>{t('myProfiles')}</H2>
       {profiles.length === 0 && <RemovedByBureauNotice />}
+      <StaffMessages />
       {profiles.length === 0 && <P muted>{t('noProfiles')}</P>}
       {profiles.map((p) => (
         <Card key={p.id} style={active?.id === p.id && profiles.length > 1 ? { borderColor: colors.primary, borderWidth: 2 } : undefined}>

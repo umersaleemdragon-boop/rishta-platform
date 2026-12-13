@@ -113,6 +113,11 @@ export default function AdminMember() {
           {ov.account.blocked && <Tag label="Login blocked" tone="red" />}
         </View>
       </View>
+      <Row>
+        <Button title="Send message" variant="secondary" testID="member-message" onPress={() => router.push(`/admin/messages?to=${id}`)} />
+        <Button title="Add reminder" variant="secondary" testID="member-reminder" onPress={() => router.push(`/admin/reminders?profile=${id}`)} />
+        <Button title="Rishtas" variant="secondary" onPress={() => router.push(`/admin/rishtas?q=${encodeURIComponent(p.public_code)}`)} />
+      </Row>
       {blockedByOwnBureau && <Banner kind="info">This profile is from your own bureau, so another staff member must make decisions on it.</Banner>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space(2) }}>
         {TABS.map((t) => (
@@ -211,6 +216,11 @@ function OverviewTab({ p, ov, prefs, notes, run, reload, setMsg }: { p: Profile;
                   <Tag label={`${m.match_score}%`} tone="green" />
                   <Text style={{ flex: 1, minWidth: 200, color: colors.text }}>{m.first_name}, {m.age} · {m.public_code} · {m.city ?? ''} · {m.sect ?? ''} · {m.profession ?? m.education_level ?? ''}{m.source === 'bureau_offline' ? ' · bureau' : ''}</Text>
                   <Button title="Open" variant="ghost" onPress={() => router.push(`/admin/member/${m.profile_id}`)} />
+                  <Button title="Introduce" variant="ghost" testID="match-introduce" onPress={async () => {
+                    if (!ask(`Introduce ${p.first_name} and ${m.first_name}? A chat opens between the two families and both are told.`)) return;
+                    const { data, error } = await supabase.rpc('admin_introduce', { p_a: id, p_b: m.profile_id, p_note: suggestNote || null });
+                    if (error) setMsg({ kind: 'error', text: adminError(error.hint || error.message) }); else router.push(`/admin/rishta/${data as string}`);
+                  }} />
                   {m.already_suggested ? <Tag label="suggested" tone="grey" /> : (
                     <Button title="Suggest" variant="secondary" onPress={() => run('admin_suggest_match', { p_profile: id, p_suggested: m.profile_id, p_note: suggestNote || null }, `Suggested ${m.first_name}`).then(loadMatches)} />
                   )}

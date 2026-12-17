@@ -108,6 +108,9 @@ export default function ShopHome() {
     req = sort === 'featured' ? req.order('is_featured', { ascending: false }).order('created_at', { ascending: false })
       : sort === 'new' ? req.order('created_at', { ascending: false })
       : req.order('price_pkr', { ascending: sort === 'low' });
+    // Many products share the same created_at or price, so add a unique tie-breaker:
+    // without it, pages overlap and the next page repeats toys already on screen.
+    req = req.order('id');
     if (offset > 0) { if (loadingMore.current) return; loadingMore.current = true; }
     const { data, error } = await req.range(offset, offset + PAGE - 1).then((r) => r, () => ({ data: null, error: true }));
     if (offset > 0) loadingMore.current = false;
@@ -115,7 +118,11 @@ export default function ShopHome() {
     setFailed(false);
     let rows = (data ?? []) as unknown as ShopProduct[];
     if (deals) rows = rows.filter(isDeal);
-    setItems((cur) => (offset === 0 ? rows : [...(cur ?? []), ...rows]));
+    setItems((cur) => {
+      if (offset === 0) return rows;
+      const seen = new Set((cur ?? []).map((p) => p.id));
+      return [...(cur ?? []), ...rows.filter((p) => !seen.has(p.id))];
+    });
     setMore((data ?? []).length === PAGE);
   }
   useEffect(() => { setItems(null); load(0); }, [q, catSlug, colSlug, deals, sort, attempt, cats.length, cols]); // eslint-disable-line react-hooks/exhaustive-deps

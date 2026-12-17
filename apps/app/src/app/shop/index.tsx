@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { EmptyState, Icon } from '../../components/kit';
 import {
   Box, catIcon, catName, catTint, Loading, ProductCard, S, ShopButton, ShopScreen, useGrid, useShopMeta,
@@ -85,6 +85,7 @@ export default function ShopHome() {
     collectionProducts(home).then(setColItems);
   }, [cols, filtered]);
 
+  const loadingMore = useRef(false);
   async function load(offset: number) {
     if (catSlug && !cat) { if (cats.length) { setItems([]); setMore(false); } return; }
     if (colSlug) {
@@ -107,7 +108,9 @@ export default function ShopHome() {
     req = sort === 'featured' ? req.order('is_featured', { ascending: false }).order('created_at', { ascending: false })
       : sort === 'new' ? req.order('created_at', { ascending: false })
       : req.order('price_pkr', { ascending: sort === 'low' });
-    const { data, error } = await req.range(offset, offset + PAGE - 1);
+    if (offset > 0) { if (loadingMore.current) return; loadingMore.current = true; }
+    const { data, error } = await req.range(offset, offset + PAGE - 1).then((r) => r, () => ({ data: null, error: true }));
+    if (offset > 0) loadingMore.current = false;
     if (error) { setFailed(true); return; }
     setFailed(false);
     let rows = (data ?? []) as unknown as ShopProduct[];
@@ -208,6 +211,7 @@ export default function ShopHome() {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
               {items.map((p) => <ProductCard key={p.id} p={p} width={cardWidth} />)}
             </View>
+            {more && <AutoMore key={items.length} onMore={() => load(items.length)} />}
             {more && <View style={{ alignItems: 'center' }}><ShopButton kind="plain" title={tr('Show more', 'مزید دکھائیں')} onPress={() => load(items.length)} /></View>}
           </>
         )}
@@ -247,6 +251,31 @@ function Hero({ freeOver }: { freeOver: number | null }) {
           </View>
         ))}
       </View>}
+    </View>
+  );
+}
+
+// Loads the next page by itself when the shopper scrolls near the end of the list (web).
+// It is re-mounted after every page (key), so a short page that leaves it on screen loads the next one too.
+// The "Show more" button stays as a fallback for the apps and old browsers.
+function AutoMore({ onMore }: { onMore: () => void }) {
+  const ref = useRef<unknown>(null);
+  const cb = useRef(onMore);
+  cb.current = onMore;
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof IntersectionObserver === 'undefined') return;
+    const el = ref.current as unknown as Element | null;
+    if (!el) return;
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) { setBusy(true); cb.current(); }
+    }, { rootMargin: '0px 0px 800px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <View ref={ref as never} style={{ alignItems: 'center', minHeight: 1 }}>
+      {busy ? <ActivityIndicator color={S.nav} /> : null}
     </View>
   );
 }

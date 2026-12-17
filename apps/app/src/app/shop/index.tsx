@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { EmptyState, Icon } from '../../components/kit';
 import {
   Box, catIcon, catName, catTint, Loading, ProductCard, S, ShopButton, ShopScreen, useGrid, useShopMeta,
@@ -8,7 +8,7 @@ import {
 import { BannerCarousel } from '../../components/ShopBanners';
 import { useI18n, useTr } from '../../lib/i18n';
 import {
-  DEFAULT_SECTIONS, money, PRODUCT_COLUMNS, shownPrice, webMeta, type HomeSection, type ShopBanner, type ShopCollection, type ShopProduct,
+  DEFAULT_SECTIONS, imageUrl, money, PRODUCT_COLUMNS, shownPrice, webMeta, type HomeSection, type ShopBanner, type ShopCollection, type ShopProduct,
 } from '../../lib/shop';
 import { supabase } from '../../lib/supabase';
 
@@ -257,6 +257,24 @@ function CategoryTiles() {
   const { cats } = useShopMeta();
   const { width } = useWindowDimensions();
   const cols = width < 520 ? 2 : width < 900 ? 3 : Math.min(cats.length, 5);
+  // A photo of a featured product for each category, so the tile shows what's inside.
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    supabase.from('shop_products').select('category_id, is_featured, shop_product_images(storage_path, sort)')
+      .eq('is_listed', true).order('is_featured', { ascending: false }).order('created_at', { ascending: true }).limit(400)
+      .then(({ data }) => {
+        if (!live || !data) return;
+        const out: Record<string, string> = {};
+        for (const p of data as { category_id: string; shop_product_images: { storage_path: string; sort: number }[] | null }[]) {
+          if (out[p.category_id]) continue;
+          const img = [...(p.shop_product_images ?? [])].sort((a, b) => a.sort - b.sort)[0];
+          if (img) out[p.category_id] = imageUrl(img.storage_path);
+        }
+        setThumbs(out);
+      });
+    return () => { live = false; };
+  }, []);
   return (
     <View style={{ gap: 10 }}>
       <Text style={st.h2}>{tr('Shop by category', 'زمرے کے مطابق خریداری')}</Text>
@@ -265,7 +283,11 @@ function CategoryTiles() {
           <Pressable key={c.id} accessibilityRole="link" testID={`cat-${c.slug}`} onPress={() => router.setParams({ cat: c.slug })}
             style={[st.tile, { flexBasis: `${100 / cols - 3}%` as unknown as number, flexGrow: 1 }]}>
             <Text style={st.tileTitle} numberOfLines={1}>{catName(c, lang)}</Text>
-            <View style={[st.tileArt, { backgroundColor: catTint(i) }]}><Icon name={catIcon(c.slug)} size={44} color={S.nav} /></View>
+            <View style={[st.tileArt, { backgroundColor: catTint(i), overflow: 'hidden' }]}>
+              {thumbs[c.id]
+                ? <Image source={{ uri: thumbs[c.id] }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel={catName(c, lang)} />
+                : <Icon name={catIcon(c.slug)} size={44} color={S.nav} />}
+            </View>
             <Text style={st.link}>{tr('Shop now', 'دیکھیں')}</Text>
           </Pressable>
         ))}

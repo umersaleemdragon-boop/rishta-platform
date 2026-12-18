@@ -3,17 +3,18 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import {
   ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../lib/auth';
 import { useI18n, useTr } from '../lib/i18n';
 
 import {
-  captureCampaign, cartApi, cartCount, firstImage, hasOptions, money, PAYMENT_METHODS, percentOff, pname, shownPrice, STATUS_LABEL, useCart,
+  captureCampaign, cartApi, cartCount, firstImage, hasOptions, imageUrl, money, PAYMENT_METHODS, percentOff, pname, shownPrice, STATUS_LABEL, useCart,
   type OrderStatus, type PaymentMethod, type ShopCategory, type ShopProduct, type ShopSettings,
 } from '../lib/shop';
 import { supabase } from '../lib/supabase';
 import { colors } from '../lib/theme';
 import { Icon, type IconName } from './kit';
+import { useCartProducts } from './ShopCart';
 
 // Zaujyn Shop has its own store look (different from the rishta site): a dark navy top bar with a
 // big search box, a category bar, light grey page, white product cards, yellow / orange buy buttons.
@@ -64,8 +65,21 @@ export const catIcon = (slug: string): IconName => CAT_ICONS[slug] ?? 'pricetag-
 export const catTint = (i: number) => CAT_TINTS[i % CAT_TINTS.length];
 
 // --------------------------------------------------------------- layout ----
-export function useGrid() {
+// The cart side bar (computers) or bottom cart bar (phones) shows once something is in the cart,
+// on every shop page except the cart and checkout pages themselves.
+export const CART_PANEL_W = 170;
+export function useCartPanel(): 'side' | 'bar' | null {
   const { width } = useWindowDimensions();
+  const count = cartCount(useCart());
+  const path = usePathname();
+  if (count === 0 || path === '/shop/cart' || path === '/shop/checkout') return null;
+  return width >= 1000 ? 'side' : 'bar';
+}
+
+export function useGrid() {
+  const { width: full } = useWindowDimensions();
+  const panel = useCartPanel();
+  const width = panel === 'side' ? full - CART_PANEL_W : full;
   const pad = width < 600 ? 12 : 20;
   const inner = Math.min(width, MAX_W) - pad * 2;
   const cols = inner < 520 ? 2 : inner < 820 ? 3 : inner < 1100 ? 4 : 5;
@@ -81,9 +95,11 @@ export function ShopScreen({ children, narrow }: { children: ReactNode; narrow?:
   useStaffCheck();
   // remember a campaign link (?utm_source=…) the visitor arrived with
   useEffect(() => { if (!campaignChecked) { campaignChecked = true; captureCampaign(); } }, []);
+  const panel = useCartPanel();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: S.nav }} edges={['top']}>
       <ShopHeader />
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: S.page }}>
       <ScrollView ref={scroll} style={{ flex: 1, backgroundColor: S.page }} contentContainerStyle={{ flexGrow: 1 }}
         keyboardShouldPersistTaps="handled">
         <CategoryBar />
@@ -93,6 +109,9 @@ export function ShopScreen({ children, narrow }: { children: ReactNode; narrow?:
         </View>
         <ShopFooter onTop={() => scroll.current?.scrollTo({ y: 0, animated: true })} />
       </ScrollView>
+      {panel === 'side' && <CartSideBar />}
+      </View>
+      {panel === 'bar' && <CartBottomBar />}
     </SafeAreaView>
   );
 }
@@ -254,15 +273,16 @@ export function Box({ children, style, pad = 16 }: { children: ReactNode; style?
 }
 
 export function ShopButton({ title, onPress, kind = 'cart', disabled, loading, testID, small, icon }: {
-  title: string; onPress?: () => void; kind?: 'cart' | 'buy' | 'dark' | 'plain'; disabled?: boolean; loading?: boolean;
+  title: string; onPress?: () => void; kind?: 'cart' | 'buy' | 'dark' | 'plain' | 'added'; disabled?: boolean; loading?: boolean;
   testID?: string; small?: boolean; icon?: IconName;
 }) {
   const off = disabled || loading;
   const look = kind === 'cart' ? { backgroundColor: S.yellow, borderColor: S.yellowEdge }
     : kind === 'buy' ? { backgroundColor: S.orange, borderColor: S.orangeEdge }
     : kind === 'dark' ? { backgroundColor: S.nav2, borderColor: S.nav2 }
+    : kind === 'added' ? { backgroundColor: 'rgba(6,125,98,0.14)', borderColor: 'rgba(6,125,98,0.45)' }
     : { backgroundColor: '#fff', borderColor: S.line };
-  const fg = kind === 'dark' ? '#fff' : S.text;
+  const fg = kind === 'dark' ? '#fff' : kind === 'added' ? S.ok : S.text;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!loading }}
       onPress={off ? undefined : onPress}
@@ -303,14 +323,13 @@ export function ProductCard({ p, width }: { p: ShopProduct; width: number }) {
   const { lang } = useI18n();
   const tr = useTr();
   const { settings } = useShopMeta();
-  const [added, setAdded] = useState(false);
+  const inCart = useCart().filter((l) => l.id === p.id).reduce((n, l) => n + l.qty, 0);
   const img = firstImage(p);
   const sp = shownPrice(p);
   const off = percentOff(sp);
   const max = Math.max(0, Math.min(p.stock, p.max_per_order));
   const low = settings?.low_stock_at ?? 3;
   const free = settings?.free_shipping_over_pkr && sp.price_pkr >= settings.free_shipping_over_pkr;
-  useEffect(() => { if (!added) return; const t = setTimeout(() => setAdded(false), 1800); return () => clearTimeout(t); }, [added]);
   return (
     <Pressable accessibilityRole="link" testID={`product-${p.slug}`} onPress={() => router.push(`/shop/p/${p.slug}`)}
       style={[c.card, { width }]}>
@@ -335,14 +354,113 @@ export function ProductCard({ p, width }: { p: ShopProduct; width: number }) {
               title={max <= 0 ? tr('Out of stock', 'ختم') : tr('Choose options', 'انتخاب کریں')}
               onPress={() => router.push(`/shop/p/${p.slug}`)} />
           ) : (
-            <ShopButton small kind="cart" testID={`quick-add-${p.slug}`} disabled={max <= 0}
-              icon={added ? 'checkmark' : undefined}
-              title={max <= 0 ? tr('Out of stock', 'ختم') : added ? tr('Added', 'ڈال دیا') : tr('Add to cart', 'ٹوکری میں ڈالیں')}
-              onPress={() => { cartApi.add(p.id, 1, max); setAdded(true); }} />
+            <ShopButton small kind={inCart > 0 && max > 0 ? 'added' : 'cart'} testID={`quick-add-${p.slug}`} disabled={max <= 0}
+              icon={inCart > 0 && max > 0 ? 'checkmark' : undefined}
+              title={max <= 0 ? tr('Out of stock', 'ختم') : inCart > 0 ? tr(`Added (${inCart})`, `ڈال دیا (${inCart})`) : tr('Add to cart', 'ٹوکری میں ڈالیں')}
+              onPress={() => cartApi.add(p.id, 1, max)} />
           )}
         </View>
       </View>
     </Pressable>
+  );
+}
+
+// ------------------------------------------------------ cart progress ----
+// Free-delivery progress: "Add Rs 1,200 more for FREE delivery" with a bar, or "qualifies" once reached.
+function FreeDelivery({ subtotal, compact }: { subtotal: number; compact?: boolean }) {
+  const tr = useTr();
+  const { settings } = useShopMeta();
+  const over = settings?.free_shipping_over_pkr;
+  if (!over) return null;
+  const left = over - subtotal;
+  const pct = Math.max(0, Math.min(1, subtotal / over));
+  return (
+    <View style={{ gap: 4, width: '100%' }}>
+      <Text style={[cp.free, compact && { textAlign: 'left' }]}>
+        {left > 0 ? <>{tr('Add ', 'مفت ڈیلیوری کے لیے ')}<Text style={{ color: S.warn, fontWeight: '700' }}>{money(left)}</Text>{tr(' more for FREE delivery', ' مزید ڈالیں')}</>
+          : <Text style={{ color: S.ok, fontWeight: '700' }}>{tr('Your order gets FREE delivery', 'آپ کے آرڈر پر ڈیلیوری مفت ہے')}</Text>}
+      </Text>
+      <View style={cp.track}><View style={[cp.fill, { width: `${pct * 100}%` }, left <= 0 && { backgroundColor: S.ok }]} /></View>
+    </View>
+  );
+}
+
+// Computers: a column on the right with the subtotal, Go to cart, and each item with + / − / delete.
+function CartSideBar() {
+  const tr = useTr();
+  const { lines, subtotal } = useCartProducts();
+  return (
+    <View style={cp.side} testID="cart-sidebar">
+      <ScrollView contentContainerStyle={{ alignItems: 'center', paddingVertical: 14, paddingHorizontal: 10, gap: 10 }}>
+        <Text style={cp.subLabel}>{tr('Subtotal', 'کل رقم')}</Text>
+        <Text style={cp.subValue}>{money(subtotal)}</Text>
+        <FreeDelivery subtotal={subtotal} />
+        <Pressable accessibilityRole="link" onPress={() => router.push('/shop/cart')} style={cp.goBtn} testID="sidebar-go-to-cart">
+          <Text style={cp.goText}>{tr('Go to cart', 'ٹوکری دیکھیں')}</Text>
+        </Pressable>
+        {lines.map(({ p, v, qty, key, price, stock }) => {
+          const vimg = v?.image_id ? p.shop_product_images?.find((m) => m.id === v.image_id)?.storage_path : null;
+          const img = vimg ? imageUrl(vimg) : firstImage(p);
+          const max = Math.max(1, Math.min(stock, p.max_per_order));
+          return (
+            <View key={key} style={cp.item}>
+              <Pressable accessibilityRole="link" onPress={() => router.push(`/shop/p/${p.slug}`)} style={cp.thumb}>
+                {img ? <Image source={{ uri: img }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
+                  : <Icon name="image-outline" size={28} color="#B8BDBD" />}
+              </Pressable>
+              <Text style={cp.price}>{money(price)}</Text>
+              <QtyStepper qty={qty} max={max} onChange={(n) => cartApi.set(p.id, n, v?.id)} />
+            </View>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+}
+
+// Phones: a bar fixed at the bottom with the cart count, subtotal and Go to cart.
+// Right after something is added it turns green for a moment and says "Added to cart".
+let barSeenCount = 0; // remembered across pages, so the first add (bar appearing) also flashes
+function CartBottomBar() {
+  const tr = useTr();
+  const insets = useSafeAreaInsets();
+  const { lines, subtotal, cart } = useCartProducts();
+  const count = cartCount(cart);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    if (count > barSeenCount) setFlash(true);
+    barSeenCount = count;
+  }, [count]);
+  useEffect(() => { if (!flash) return; const t = setTimeout(() => setFlash(false), 2500); return () => clearTimeout(t); }, [flash]);
+  const last = lines[lines.length - 1];
+  const img = last ? firstImage(last.p) : null;
+  return (
+    <View style={[cp.bar, { paddingBottom: 8 + insets.bottom }]} testID="cart-bottom-bar">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        {flash && img ? <Image source={{ uri: img }} style={cp.barThumb} resizeMode="contain" />
+          : (
+            <View>
+              <Icon name="cart-outline" size={30} color={S.text} />
+              <View style={cp.badge}><Text style={cp.badgeText}>{count}</Text></View>
+            </View>
+          )}
+        <View style={{ flex: 1 }}>
+          {flash ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Icon name="checkmark-circle" size={18} color={S.ok} />
+              <Text style={{ color: S.ok, fontWeight: '800', fontSize: 15 }}>{tr('Added to cart', 'ٹوکری میں ڈال دیا')}</Text>
+            </View>
+          ) : (
+            <Text style={{ color: S.text, fontSize: 13 }}>{tr(`${count} ${count === 1 ? 'item' : 'items'}`, `${count} چیزیں`)}</Text>
+          )}
+          <Text style={{ color: S.text, fontSize: 15 }}>{tr('Subtotal', 'کل')}: <Text style={{ fontWeight: '800' }}>{money(subtotal)}</Text></Text>
+        </View>
+        <Pressable accessibilityRole="link" onPress={() => router.push('/shop/cart')} style={cp.barBtn} testID="bar-go-to-cart">
+          <Text style={{ color: S.text, fontWeight: '700', fontSize: 15 }}>{tr('Go to cart', 'ٹوکری دیکھیں')}</Text>
+        </Pressable>
+      </View>
+      <FreeDelivery subtotal={subtotal} compact />
+    </View>
   );
 }
 
@@ -501,4 +619,24 @@ const q = StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'center', borderWidth: 2, borderColor: S.yellow, borderRadius: 999, backgroundColor: '#fff', alignSelf: 'flex-start' },
   step: { width: 36, height: 34, alignItems: 'center', justifyContent: 'center' },
   qty: { minWidth: 26, textAlign: 'center', fontSize: 15, fontWeight: '700', color: S.text },
+});
+const cp = StyleSheet.create({
+  side: { width: CART_PANEL_W, backgroundColor: '#fff', borderLeftWidth: 1, borderLeftColor: S.line },
+  subLabel: { fontSize: 14, color: S.text },
+  subValue: { fontSize: 18, fontWeight: '800', color: S.warn, marginTop: -6 },
+  free: { fontSize: 12, color: S.text, textAlign: 'center', lineHeight: 16 },
+  track: { height: 6, borderRadius: 3, backgroundColor: '#E3E6E6', overflow: 'hidden', width: '100%' },
+  fill: { height: 6, borderRadius: 3, backgroundColor: S.orange },
+  goBtn: { alignSelf: 'stretch', borderWidth: 1, borderColor: S.line, borderRadius: 999, paddingVertical: 7, alignItems: 'center', backgroundColor: '#fff' },
+  goText: { fontSize: 13.5, color: S.text },
+  item: { alignSelf: 'stretch', alignItems: 'center', gap: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E3E6E6' },
+  thumb: { width: 120, height: 110, alignItems: 'center', justifyContent: 'center' },
+  price: { fontSize: 15, fontWeight: '800', color: S.text },
+  bar: { backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: S.line, paddingHorizontal: 12, paddingTop: 8, gap: 6,
+    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: -2 }, elevation: 8 },
+  barThumb: { width: 40, height: 40, borderRadius: 6, backgroundColor: S.soft },
+  badge: { position: 'absolute', top: -4, right: -8, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: S.orange,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  badgeText: { color: S.text, fontSize: 11, fontWeight: '800' },
+  barBtn: { backgroundColor: S.yellow, borderColor: S.yellowEdge, borderWidth: 1, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9 },
 });

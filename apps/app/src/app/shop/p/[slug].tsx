@@ -8,7 +8,7 @@ import { Field } from '../../../components/ui';
 import { copyText } from '../../../lib/clipboard';
 import { useI18n, useTr } from '../../../lib/i18n';
 import {
-  activeVariants, cartApi, hasOptions, imageUrl, money, pdesc, pname, PRODUCT_COLUMNS, productUrl, shareOnWhatsApp, shopError, shownPrice,
+  activeVariants, cartApi, hasOptions, imageUrl, useCart, money, pdesc, pname, PRODUCT_COLUMNS, productUrl, shareOnWhatsApp, shopError, shownPrice,
   variantLabel, webMeta, type ShopProduct, type ShopVariant,
 } from '../../../lib/shop';
 import { supabase } from '../../../lib/supabase';
@@ -25,6 +25,7 @@ export default function ProductPage() {
   const [img, setImg] = useState(0);
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
+  const cartLines = useCart();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [o1, setO1] = useState<string | null>(null);
@@ -83,6 +84,7 @@ export default function ProductPage() {
     const at = m ? imgs.findIndex((i) => i.id === m.image_id) : -1;
     if (at >= 0) setImg(at);
   }
+  const inCart = cartLines.some((l) => l.id === p.id && (l.v ?? '') === (v?.id ?? ''));
   function addToCart(go: boolean) {
     if (opts && !v) { setNeedPick(true); return; }
     cartApi.add(p!.id, qty, max, v?.id);
@@ -192,7 +194,8 @@ export default function ProductPage() {
       {added && (
         <View style={st.added}><Icon name="checkmark-circle" size={20} color={S.ok} /><Text style={{ color: S.ok, fontWeight: '700' }}>{tr('Added to cart', 'ٹوکری میں ڈال دیا')}</Text></View>
       )}
-      <ShopButton testID="add-to-cart" kind="cart" disabled={max <= 0 && !(opts && !v)} title={tr('Add to cart', 'ٹوکری میں ڈالیں')}
+      <ShopButton testID="add-to-cart" kind={inCart ? 'added' : 'cart'} icon={inCart ? 'checkmark' : undefined}
+        disabled={max <= 0 && !(opts && !v)} title={inCart ? tr('Added to cart', 'ٹوکری میں ڈال دیا') : tr('Add to cart', 'ٹوکری میں ڈالیں')}
         onPress={() => addToCart(false)} />
       <ShopButton testID="buy-now" kind="buy" disabled={(max <= 0 && !(opts && !v)) || settings?.is_open === false} title={tr('Buy now', 'ابھی خریدیں')}
         onPress={() => addToCart(true)} />
